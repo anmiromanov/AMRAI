@@ -21,6 +21,13 @@ internal object HistoricalRollbackCompatibility {
         return resolved.takeIf { it in supportedTools }
     }
 
+    /**
+     * Determines whether a tool call in the message history succeeded.
+     *
+     * Typed results (see [ToolSpecs.decodeResultOrNull]) are the primary source of truth. When a
+     * result cannot be decoded (legacy or malformed records), a strict string fallback is used that
+     * only reports success on explicit success markers and fails closed on any error marker.
+     */
     fun isSuccessfulResult(toolName: ToolName, content: String, replayJson: Json): Boolean {
         if (toolName !in supportedTools) return false
 
@@ -35,24 +42,28 @@ internal object HistoricalRollbackCompatibility {
             }
         }
 
-        // TODO: Is there a better way to determine if the result is successful?
-        // This string comparison won't cut it
+        return isSuccessfulResultByContent(toolName, normalized)
+    }
+
+    private fun isSuccessfulResultByContent(toolName: ToolName, normalized: String): Boolean {
+        // Fail closed: empty or error-containing output is never treated as a success.
+        if (normalized.isEmpty() || normalized.hasAnyMarker(ERROR_MARKERS)) return false
+
         return when (toolName) {
             ToolName.READ -> !normalized.startsWith(READ_ERROR_PREFIX, ignoreCase = true)
-            ToolName.EDIT ->
-                normalized.isNotBlank() &&
-                        !normalized.startsWith(EDIT_ERROR_PREFIX, ignoreCase = true) &&
-                        (normalized.contains(EDIT_SUCCESS_MARKER, ignoreCase = true) ||
-                                normalized.contains(LEGACY_EDIT_SUCCESS_MARKER, ignoreCase = true))
 
-            ToolName.WRITE ->
-                normalized.isNotBlank() &&
-                        normalized.contains(WRITE_SUCCESS_MARKER, ignoreCase = true) &&
-                        !normalized.startsWith(WRITE_ERROR_PREFIX, ignoreCase = true)
+            ToolName.EDIT ->
+                normalized.hasAnyMarker(EDIT_SUCCESS_MARKERS) ||
+                        normalized.startsWith(LEGACY_EDIT_SUCCESS_PREFIX, ignoreCase = true)
+
+            ToolName.WRITE -> normalized.hasAnyMarker(WRITE_SUCCESS_MARKERS)
 
             else -> false
         }
     }
+
+    private fun String.hasAnyMarker(markers: List<String>): Boolean =
+        markers.any { contains(it, ignoreCase = true) }
 
     fun decodeReadArgs(
         replayJson: Json,
@@ -164,9 +175,30 @@ internal object HistoricalRollbackCompatibility {
     }
 
     private const val READ_ERROR_PREFIX = "Error reading file"
-    private const val EDIT_ERROR_PREFIX = "Error editing file"
-    private const val WRITE_ERROR_PREFIX = "Error writing file"
-    private const val EDIT_SUCCESS_MARKER = "Successfully edited file"
-    private const val LEGACY_EDIT_SUCCESS_MARKER = "Successfully made"
-    private const val WRITE_SUCCESS_MARKER = "successfully"
+
+    // Markers that unambiguously identify a failed result, matched anywhere in the output.
+    private val ERROR_MARKERS = listOf(
+        "error reading file",
+        "error editing file",
+        "error writing file",
+        "failed to read",
+        "failed to edit",
+        "failed to write",
+        "failed to create",
+        "failed to make"
+    )
+
+    // Full success lines emitted by EditTool / WriteTool, matched anywhere in the output.
+    private val EDIT_SUCCESS_MARKERS = listOf(
+        "Successfully edited file",
+        "Successfully made"
+    )
+
+    private val WRITE_SUCCESS_MARKERS = listOf(
+        "file created successfully",
+        "file overwritten successfully"
+    )
+
+    // Older Edit success messages only ever started with this phrase.
+    private const val LEGACY_EDIT_SUCCESS_PREFIX = "Successfully made"
 }
