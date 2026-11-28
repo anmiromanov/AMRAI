@@ -97,7 +97,10 @@ class CoreActionsDetailsPanel : PromptDetailsPanel {
     }
 
     override fun remove(details: FormPromptDetails) {
-        TODO("Not implemented")
+        // Core actions are a fixed built-in set and cannot be removed.
+        if (details !is CoreActionPromptDetails) {
+            return
+        }
     }
 
     private class CoreActionEditorPanel(
