@@ -41,6 +41,8 @@ import javax.swing.ComboBoxModel
 import javax.swing.DefaultComboBoxModel
 import javax.swing.JButton
 import javax.swing.JPanel
+import javax.swing.event.DocumentEvent
+import javax.swing.event.DocumentListener
 
 class OllamaSettingsForm {
 
@@ -51,6 +53,12 @@ class OllamaSettingsForm {
     private val codeCompletionConfigurationForm: CodeCompletionConfigurationForm
     private val apiKeyField: JBPasswordField
     private val coroutineScope = DisposableCoroutineScope()
+
+    // True while PasswordSafe is being read, so callers don't treat an empty field as a deliberate clear.
+    @Volatile
+    private var apiKeyLoading = true
+    // Whether the user has typed in the field; guards the async load from clobbering their edit.
+    private var apiKeyEdited = false
 
     companion object {
         private val logger = thisLogger()
@@ -87,20 +95,34 @@ class OllamaSettingsForm {
         }
         apiKeyField = JBPasswordField().apply {
             columns = 30
+            document.addDocumentListener(object : DocumentListener {
+                override fun insertUpdate(e: DocumentEvent) {
+                    apiKeyEdited = true
+                }
+
+                override fun removeUpdate(e: DocumentEvent) {
+                    apiKeyEdited = true
+                }
+
+                override fun changedUpdate(e: DocumentEvent) {}
+            })
         }
         loadApiKey()
     }
 
     private fun loadApiKey() {
+        apiKeyLoading = true
         coroutineScope.launch {
             val apiKey = loadCredential(OllamaApikey)
-            // The user may have started typing while PasswordSafe was being read; don't clobber their input.
-            runInEdt { if (apiKeyField.password.isEmpty()) apiKeyField.text = apiKey }
+            runInEdt {
+                // Only populate the field if the user hasn't touched it; an intentional clear must survive.
+                if (!apiKeyEdited) apiKeyField.text = apiKey
+                apiKeyLoading = false
+            }
         }
     }
 
-    private fun isApiKeyPendingLoad(): Boolean =
-        apiKeyField.password.isEmpty() && getCachedCredential(OllamaApikey) != null
+    private fun isApiKeyPendingLoad(): Boolean = apiKeyLoading
 
     fun dispose() = coroutineScope.dispose()
 
@@ -145,9 +167,8 @@ class OllamaSettingsForm {
             codeCompletionConfigurationForm.fimTemplate = fimTemplate
             codeCompletionConfigurationForm.fimOverride != fimOverride
         }
-        val cached = getCachedCredential(OllamaApikey)
-        apiKeyField.text = cached
-        if (cached == null) loadApiKey()
+        apiKeyField.text = getCachedCredential(OllamaApikey)
+        if (apiKeyLoading) loadApiKey()
     }
 
     fun applyChanges() {
@@ -175,11 +196,12 @@ class OllamaSettingsForm {
     }
 
     private fun isApiKeyModified(): Boolean {
+        if (apiKeyLoading) return false
         val current = getApiKey()
         val cached = getCachedCredential(OllamaApikey)
         return when {
             cached == null -> current != null
-            current == null -> false
+            current == null -> true
             else -> current != cached
         }
     }

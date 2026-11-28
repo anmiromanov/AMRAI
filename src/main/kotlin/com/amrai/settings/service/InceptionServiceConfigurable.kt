@@ -16,23 +16,23 @@ class InceptionServiceConfigurable : Configurable {
 
     override fun createComponent(): JComponent {
         component = InceptionSettingsForm()
-        CredentialsStore.warmUp(InceptionApiKey)
         return component.getForm()
     }
 
     override fun isModified(): Boolean {
+        if (component.isApiKeyLoading()) return false
         val current = component.getApiKey()
         val cached = CredentialsStore.getCachedCredential(InceptionApiKey)
         return when {
             cached == null -> current != null
-            current == null -> false
+            current == null -> true
             else -> current != cached
         }
     }
 
     override fun apply() {
         // Do not write an empty value while the initial load is still in flight.
-        if (!isApiKeyPendingLoad()) {
+        if (!component.isApiKeyLoading()) {
             CredentialsStore.setCredential(InceptionApiKey, component.getApiKey())
         }
         ModelReplacementDialog.showDialogIfNeeded(ServiceType.INCEPTION)
@@ -46,7 +46,4 @@ class InceptionServiceConfigurable : Configurable {
     override fun disposeUIResources() {
         component.dispose()
     }
-
-    private fun isApiKeyPendingLoad(): Boolean =
-        component.getApiKey() == null && CredentialsStore.getCachedCredential(InceptionApiKey) != null
 }

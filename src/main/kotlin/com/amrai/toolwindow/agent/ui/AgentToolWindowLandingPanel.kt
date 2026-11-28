@@ -77,13 +77,18 @@ class AgentToolWindowLandingPanel(private val project: Project) : BorderLayoutPa
 
     init {
         isOpaque = false
-        // Warm the cache off the EDT so the hint below can consult it without touching PasswordSafe.
-        CredentialsStore.warmUp(CodeGptApiKey)
+        addToCenter(buildContent())
+        // Warm the cache off the EDT, then rebuild so the API key hint reflects the warmed cache
+        // instead of permanently showing the warning while the credential is still loading.
+        CredentialsStore.warmUp(CodeGptApiKey) {
+            if (!disposed) {
+                refresh()
+            }
+        }
         historyListPanel.onOpen = { thread -> openCheckpointThread(thread) }
         historyListPanel.onLoadPage = { query, offset, limit, onResult ->
             loadHistoryPage(query, offset, limit, onResult)
         }
-        addToCenter(buildContent())
         loadHistory()
     }
 

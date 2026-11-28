@@ -30,7 +30,7 @@ class MistralServiceConfigurable : Configurable {
 
     override fun apply() {
         // Do not write an empty value while the initial load is still in flight.
-        if (!isApiKeyPendingLoad()) {
+        if (!component.isApiKeyLoading()) {
             setCredential(MistralApiKey, component.getApiKey())
         }
         service<MistralSettings>().loadState(component.getCurrentState())
@@ -47,15 +47,13 @@ class MistralServiceConfigurable : Configurable {
     }
 
     private fun isApiKeyModified(): Boolean {
+        if (component.isApiKeyLoading()) return false
         val current = component.getApiKey()
         val cached = CredentialsStore.getCachedCredential(MistralApiKey)
         return when {
             cached == null -> current != null
-            current == null -> false
+            current == null -> true
             else -> current != cached
         }
     }
-
-    private fun isApiKeyPendingLoad(): Boolean =
-        component.getApiKey() == null && CredentialsStore.getCachedCredential(MistralApiKey) != null
 }

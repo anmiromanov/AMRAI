@@ -11,12 +11,31 @@ import com.amrai.util.coroutines.DisposableCoroutineScope
 import javax.swing.JComponent
 import javax.swing.JLabel
 import javax.swing.JPanel
+import javax.swing.event.DocumentEvent
+import javax.swing.event.DocumentListener
 
 class InceptionSettingsForm {
     private val apiKeyField = JBPasswordField().apply { columns = 30 }
     private val coroutineScope = DisposableCoroutineScope()
 
+    // True while PasswordSafe is being read, so callers don't treat an empty field as a deliberate clear.
+    @Volatile
+    private var apiKeyLoading = true
+    // Whether the user has typed in the field; guards the async load from clobbering their edit.
+    private var apiKeyEdited = false
+
     init {
+        apiKeyField.document.addDocumentListener(object : DocumentListener {
+            override fun insertUpdate(e: DocumentEvent) {
+                apiKeyEdited = true
+            }
+
+            override fun removeUpdate(e: DocumentEvent) {
+                apiKeyEdited = true
+            }
+
+            override fun changedUpdate(e: DocumentEvent) {}
+        })
         loadApiKey()
     }
 
@@ -33,14 +52,22 @@ class InceptionSettingsForm {
     fun getApiKey(): String? = String(apiKeyField.password).ifEmpty { null }
 
     fun setApiKey(value: String?) {
+        apiKeyEdited = false
         apiKeyField.text = value ?: ""
     }
 
+    /** True while the initial PasswordSafe read is still in flight. */
+    fun isApiKeyLoading(): Boolean = apiKeyLoading
+
     fun loadApiKey() {
+        apiKeyLoading = true
         coroutineScope.launch {
             val apiKey = loadCredential(InceptionApiKey)
-            // The user may have started typing while PasswordSafe was being read; don't clobber their input.
-            runInEdt { if (apiKeyField.password.isEmpty()) setApiKey(apiKey) }
+            runInEdt {
+                apiKeyLoading = false
+                // Only populate the field if the user hasn't touched it; an intentional clear must survive.
+                if (!apiKeyEdited) setApiKey(apiKey)
+            }
         }
     }
 

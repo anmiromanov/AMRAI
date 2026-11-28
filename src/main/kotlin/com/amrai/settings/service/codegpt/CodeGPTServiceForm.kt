@@ -15,6 +15,8 @@ import com.amrai.ui.UIUtil
 import com.amrai.util.ApplicationUtil
 import com.amrai.util.coroutines.DisposableCoroutineScope
 import javax.swing.JPanel
+import javax.swing.event.DocumentEvent
+import javax.swing.event.DocumentListener
 
 class CodeGPTServiceForm {
 
@@ -23,6 +25,12 @@ class CodeGPTServiceForm {
     }
 
     private val coroutineScope = DisposableCoroutineScope()
+
+    // True while PasswordSafe is being read, so callers don't treat an empty field as a deliberate clear.
+    @Volatile
+    private var apiKeyLoading = true
+    // Whether the user has typed in the field; guards the async load from clobbering their edit.
+    private var apiKeyEdited = false
 
     private val enableNextEditsEnabledCheckBox = JBCheckBox(
         CodeGPTBundle.get("codeCompletionsForm.enableNextEditText"),
@@ -35,6 +43,17 @@ class CodeGPTServiceForm {
     )
 
     init {
+        apiKeyField.document.addDocumentListener(object : DocumentListener {
+            override fun insertUpdate(e: DocumentEvent) {
+                apiKeyEdited = true
+            }
+
+            override fun removeUpdate(e: DocumentEvent) {
+                apiKeyEdited = true
+            }
+
+            override fun changedUpdate(e: DocumentEvent) {}
+        })
         loadApiKey()
     }
 
@@ -91,29 +110,32 @@ class CodeGPTServiceForm {
             codeCompletionsEnabledCheckBox.isSelected =
                 codeCompletionSettings.codeCompletionsEnabled
         }
-        val cached = getCachedCredential(CodeGptApiKey)
-        apiKeyField.text = cached
-        if (cached == null) loadApiKey()
+        apiKeyField.text = getCachedCredential(CodeGptApiKey)
+        if (apiKeyLoading) loadApiKey()
     }
 
     private fun isApiKeyModified(): Boolean {
+        if (apiKeyLoading) return false
         val current = getApiKey()
         val cached = getCachedCredential(CodeGptApiKey)
         return when {
             cached == null -> current != null
-            current == null -> false
+            current == null -> true
             else -> current != cached
         }
     }
 
-    private fun isApiKeyPendingLoad(): Boolean =
-        apiKeyField.password.isEmpty() && getCachedCredential(CodeGptApiKey) != null
+    private fun isApiKeyPendingLoad(): Boolean = apiKeyLoading
 
     private fun loadApiKey() {
+        apiKeyLoading = true
         coroutineScope.launch {
             val apiKey = loadCredential(CodeGptApiKey)
-            // The user may have started typing while PasswordSafe was being read; don't clobber their input.
-            runInEdt { if (apiKeyField.password.isEmpty()) apiKeyField.text = apiKey }
+            runInEdt {
+                // Only populate the field if the user hasn't touched it; an intentional clear must survive.
+                if (!apiKeyEdited) apiKeyField.text = apiKey
+                apiKeyLoading = false
+            }
         }
     }
 

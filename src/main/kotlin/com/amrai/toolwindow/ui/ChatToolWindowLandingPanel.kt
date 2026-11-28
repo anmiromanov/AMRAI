@@ -27,9 +27,16 @@ import javax.swing.JPanel
 class ChatToolWindowLandingPanel(onAction: (LandingPanelAction, Point) -> Unit) : ResponseMessagePanel() {
 
     init {
-        // Warm the cache off the EDT so the hint below can consult it without touching PasswordSafe.
-        CredentialsStore.warmUp(CodeGptApiKey)
         addContent(createContent(onAction))
+        // Warm the cache off the EDT; rebuild once it is warmed so the API key hint is accurate
+        // instead of keying off a possibly-cold cache.
+        CredentialsStore.warmUp(CodeGptApiKey) { refreshContent(onAction) }
+    }
+
+    private fun refreshContent(onAction: (LandingPanelAction, Point) -> Unit) {
+        addContent(createContent(onAction))
+        revalidate()
+        repaint()
     }
 
     private fun createContent(onAction: (LandingPanelAction, Point) -> Unit): JPanel {

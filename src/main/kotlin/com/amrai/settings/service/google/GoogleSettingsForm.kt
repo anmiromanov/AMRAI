@@ -10,14 +10,33 @@ import com.amrai.credentials.CredentialsStore.loadCredential
 import com.amrai.ui.UIUtil
 import com.amrai.util.coroutines.DisposableCoroutineScope
 import javax.swing.JPanel
+import javax.swing.event.DocumentEvent
+import javax.swing.event.DocumentListener
 
 class GoogleSettingsForm {
 
     private val apiKeyField = JBPasswordField()
     private val coroutineScope = DisposableCoroutineScope()
 
+    // True while PasswordSafe is being read, so callers don't treat an empty field as a deliberate clear.
+    @Volatile
+    private var apiKeyLoading = true
+    // Whether the user has typed in the field; guards the async load from clobbering their edit.
+    private var apiKeyEdited = false
+
     init {
         apiKeyField.columns = 30
+        apiKeyField.document.addDocumentListener(object : DocumentListener {
+            override fun insertUpdate(e: DocumentEvent) {
+                apiKeyEdited = true
+            }
+
+            override fun removeUpdate(e: DocumentEvent) {
+                apiKeyEdited = true
+            }
+
+            override fun changedUpdate(e: DocumentEvent) {}
+        })
         loadApiKey()
     }
 
@@ -35,29 +54,32 @@ class GoogleSettingsForm {
     fun getApiKey(): String? = String(apiKeyField.password).ifEmpty { null }
 
     fun resetForm() {
-        val cached = getCachedCredential(GoogleApiKey)
-        apiKeyField.text = cached
-        if (cached == null) loadApiKey()
+        apiKeyField.text = getCachedCredential(GoogleApiKey)
+        if (apiKeyLoading) loadApiKey()
     }
 
     fun isModified(): Boolean {
+        if (apiKeyLoading) return false
         val current = getApiKey()
         val cached = getCachedCredential(GoogleApiKey)
         return when {
-            // Nothing stored yet: let the user enter a key, but don't lose it before the load completes.
+            // Nothing stored yet: let the user enter a key.
             cached == null -> current != null
-            // Stored key exists but the field is still empty: most likely the async load hasn't
-            // finished yet, so treat the form as unchanged instead of overwriting the key on apply.
-            current == null -> false
+            // Stored key exists but the field is empty: the user intentionally cleared it.
+            current == null -> true
             else -> current != cached
         }
     }
 
     private fun loadApiKey() {
+        apiKeyLoading = true
         coroutineScope.launch {
             val apiKey = loadCredential(GoogleApiKey)
-            // The user may have started typing while PasswordSafe was being read; don't clobber their input.
-            runInEdt { if (apiKeyField.password.isEmpty()) apiKeyField.text = apiKey }
+            runInEdt {
+                // Only populate the field if the user hasn't touched it; an intentional clear must survive.
+                if (!apiKeyEdited) apiKeyField.text = apiKey
+                apiKeyLoading = false
+            }
         }
     }
 

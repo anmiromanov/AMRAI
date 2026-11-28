@@ -40,13 +40,20 @@ object CredentialsStore {
 
     /**
      * Populates the in-memory cache without blocking the calling thread, so that UI paths can rely
-     * on [getCachedCredential].
+     * on [getCachedCredential]. The optional [onCompleted] callback is invoked on the EDT once the
+     * cache has been warmed, so that UI built from a possibly-cold cache can be refreshed.
      */
-    fun warmUp(vararg keys: CredentialKey) {
+    @JvmStatic
+    @JvmOverloads
+    fun warmUp(vararg keys: CredentialKey, onCompleted: (() -> Unit)? = null) {
         val uncached = keys.filter { !credentialsMap.containsKey(it.value) }
-        if (uncached.isEmpty()) return
+        if (uncached.isEmpty()) {
+            onCompleted?.let { ApplicationManager.getApplication().invokeLater(it) }
+            return
+        }
         ApplicationManager.getApplication().executeOnPooledThread {
             uncached.forEach { key -> runCatching { getOrLoadCredential(key) } }
+            onCompleted?.let { ApplicationManager.getApplication().invokeLater(it) }
         }
     }
 
