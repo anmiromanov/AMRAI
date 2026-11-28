@@ -1,0 +1,1064 @@
+package com.amrai.agent.clients
+
+import ai.koog.agents.core.tools.ToolDescriptor
+import ai.koog.http.client.KoogHttpClientException
+import ai.koog.prompt.dsl.Prompt
+import ai.koog.prompt.executor.clients.ConnectionTimeoutConfig
+import ai.koog.prompt.executor.clients.LLMClient
+import ai.koog.prompt.executor.clients.LLMClientException
+import ai.koog.prompt.executor.clients.openai.OpenAIClientSettings
+import ai.koog.prompt.executor.clients.openai.OpenAILLMClient
+import ai.koog.prompt.executor.clients.openai.OpenAIResponsesParams
+import ai.koog.prompt.executor.clients.openai.base.models.*
+import ai.koog.prompt.executor.clients.openai.models.OpenAIChatCompletionResponse
+import ai.koog.prompt.llm.LLMCapability
+import ai.koog.prompt.llm.LLMProvider
+import ai.koog.prompt.llm.LLModel
+import ai.koog.prompt.message.LLMChoice
+import ai.koog.prompt.message.Message
+import ai.koog.prompt.message.ResponseMetaInfo
+import ai.koog.prompt.params.LLMParams
+import ai.koog.prompt.streaming.StreamFrame
+import ai.koog.prompt.streaming.buildStreamFrameFlow
+import ai.koog.prompt.streaming.requireEndFrame
+import com.fasterxml.jackson.core.type.TypeReference
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.amrai.agent.agentJson
+import com.amrai.codecompletions.InfillPromptTemplate
+import com.amrai.codecompletions.InfillRequest
+import com.amrai.settings.Placeholder
+import com.amrai.settings.service.custom.CustomServiceChatCompletionSettingsState
+import com.amrai.settings.service.custom.CustomServiceCodeCompletionSettingsState
+import com.amrai.settings.service.custom.CustomServicePlaceholders
+import com.amrai.util.JsonMapper
+import io.ktor.client.*
+import io.ktor.client.call.*
+import io.ktor.client.plugins.*
+import io.ktor.client.plugins.api.*
+import io.ktor.client.plugins.sse.*
+import io.ktor.client.request.*
+import io.ktor.client.statement.*
+import io.ktor.http.*
+import io.ktor.http.content.*
+import com.intellij.openapi.diagnostic.Logger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.descriptors.elementNames
+import kotlinx.serialization.json.*
+import org.apache.commons.text.StringEscapeUtils
+import java.net.URI
+import kotlin.time.Clock
+
+/**
+ * Implementation of [LLMClient] for OpenAI-compatible custom providers.
+ *
+ * Chat-completions requests keep the custom body/placeholder behavior.
+ * Responses requests follow Koog's [OpenAILLMClient] path and only add custom params.
+ */
+class CustomOpenAILLMClient(
+    private val apiKey: String,
+    settings: OpenAIClientSettings,
+    private val chatState: CustomServiceChatCompletionSettingsState? = null,
+    private val codeCompletionState: CustomServiceCodeCompletionSettingsState? = null,
+    private val baseClient: HttpClient = HttpClient(),
+    clock: Clock = Clock.System
+) : OpenAILLMClient(
+    apiKey = apiKey,
+    settings = settings,
+    baseClient = baseClient,
+    clock = clock,
+), CodeCompletionCapable {
+
+    data object CustomOpenAI : LLMProvider("custom-openai", "Custom OpenAI")
+
+    private val chatCompletionsPath: String = settings.chatCompletionsPath
+
+    companion object {
+        private val logger = Logger.getInstance(CustomOpenAILLMClient::class.java)
+
+        fun fromSettingsState(
+            apiKey: String,
+            state: CustomServiceChatCompletionSettingsState,
+            baseClient: HttpClient = HttpClient(),
+            timeoutConfig: ConnectionTimeoutConfig = ConnectionTimeoutConfig()
+        ): CustomOpenAILLMClient {
+            val settings = createClientSettings(
+                url = state.url ?: throw IllegalStateException("Url not set"),
+                timeoutConfig = timeoutConfig
+            )
+            val clientWithCustomHeaders = baseClient.config {
+                install(FlattenCustomOpenAIAdditionalPropertiesPlugin)
+                defaultRequest {
+                    state.headers.forEach { (key, value) ->
+                        val normalizedKey = key.trim()
+                        if (normalizedKey.isEmpty()
+                            || normalizedKey.equals("Authorization", ignoreCase = true)
+                        ) {
+                            return@forEach
+                        }
+
+                        header(
+                            normalizedKey,
+                            value.replace(CUSTOM_SERVICE_API_KEY_PLACEHOLDER, apiKey)
+                        )
+                    }
+                }
+            }
+            clientWithCustomHeaders.plugin(HttpSend).intercept { request ->
+                val call = execute(request)
+                if (call.response.status.value >= 300) {
+                    call.save()
+                } else {
+                    call
+                }
+            }
+            return CustomOpenAILLMClient(
+                apiKey = apiKey,
+                settings = settings,
+                chatState = state,
+                baseClient = clientWithCustomHeaders
+            )
+        }
+
+        fun fromCodeCompletionSettingsState(
+            apiKey: String,
+            state: CustomServiceCodeCompletionSettingsState,
+            baseClient: HttpClient = HttpClient(),
+            timeoutConfig: ConnectionTimeoutConfig = ConnectionTimeoutConfig()
+        ): CustomOpenAILLMClient {
+            return CustomOpenAILLMClient(
+                apiKey = apiKey,
+                settings = createClientSettings(
+                    url = state.url ?: throw IllegalStateException("Url not set"),
+                    timeoutConfig = timeoutConfig
+                ),
+                codeCompletionState = state,
+                baseClient = baseClient
+            )
+        }
+
+        private fun createClientSettings(
+            url: String,
+            timeoutConfig: ConnectionTimeoutConfig
+        ): OpenAIClientSettings {
+            val uri = URI.create(url)
+            val authority = uri.authority ?: uri.host
+            val path = buildString {
+                append(uri.path)
+                uri.query?.takeIf { it.isNotBlank() }?.let { append("?").append(it) }
+            }
+            return OpenAIClientSettings(
+                baseUrl = "${uri.scheme}://${authority}",
+                chatCompletionsPath = path,
+                responsesAPIPath = path,
+                timeoutConfig = timeoutConfig
+            )
+        }
+    }
+
+    override fun llmProvider(): LLMProvider = CustomOpenAI
+
+    private fun LLModel.hasResponsesEndpointCapability(): Boolean =
+        this.capabilities?.any { it == LLMCapability.OpenAIEndpoint.Responses } == true
+
+    private fun requireChatState(): CustomServiceChatCompletionSettingsState {
+        return requireNotNull(chatState) {
+            "Custom OpenAI chat request requested on a code-completion-only client"
+        }
+    }
+
+    private fun requireCodeCompletionState(): CustomServiceCodeCompletionSettingsState {
+        return requireNotNull(codeCompletionState) {
+            "Custom OpenAI code completion requested on a chat-only client"
+        }
+    }
+
+    override suspend fun execute(
+        prompt: Prompt,
+        model: LLModel,
+        tools: List<ToolDescriptor>
+    ): List<Message.Response> {
+        val state = requireChatState()
+        val finalPrompt = prompt.prepareForModel(model, state)
+        return try {
+            super.execute(finalPrompt, model, tools)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            val errorDetails = extractDetailedErrorMessage(e)
+            Companion.logger.error("Custom OpenAI execute failed: $errorDetails")
+            throw LLMClientException(
+                clientName = clientName,
+                message = errorDetails,
+                cause = e
+            )
+        }
+    }
+
+    override fun executeStreaming(
+        prompt: Prompt,
+        model: LLModel,
+        tools: List<ToolDescriptor>
+    ): Flow<StreamFrame> {
+        val state = requireChatState()
+        val finalPrompt = prompt.prepareForModel(model, state)
+
+        // Responses API keeps its own streaming path; only the OpenAI-compatible
+        // Chat Completions SSE path is re-implemented below so that provider-specific
+        // delta fields (e.g. DeepSeek `reasoning_content`) are not silently dropped.
+        return if (model.hasResponsesEndpointCapability() || finalPrompt.params is OpenAIResponsesParams) {
+            super.executeStreaming(finalPrompt, model, tools)
+        } else {
+            executeChatCompletionsStreaming(finalPrompt, model, tools)
+        }
+    }
+
+    private fun executeChatCompletionsStreaming(
+        prompt: Prompt,
+        model: LLModel,
+        tools: List<ToolDescriptor>
+    ): Flow<StreamFrame> {
+        model.requireCapability(LLMCapability.Completion)
+
+        val messages = convertPromptToMessages(prompt, model)
+        val request = serializeProviderChatRequest(
+            messages = messages,
+            model = model,
+            tools = tools.map { it.toOpenAIChatTool() },
+            toolChoice = prompt.params.toolChoice?.toOpenAIToolChoice(),
+            params = prompt.params,
+            stream = true
+        )
+
+        return channelFlow {
+            httpClient.sse(
+                path = chatCompletionsPath,
+                request = request,
+                requestBodyType = String::class,
+                dataFilter = { it != "[DONE]" },
+                decodeStreamingResponse = { json.decodeFromString<ReasoningAwareStreamResponse>(it) },
+                processStreamingChunk = { it }
+            ).collect { send(it) }
+        }
+            .catch { e ->
+                if (e is CancellationException) throw e
+                val errorDetails = extractDetailedErrorMessage(e)
+                Companion.logger.error(
+                    "Custom OpenAI streaming request failed: ${e::class.qualifiedName}: $errorDetails. Request body: $request"
+                )
+                throw LLMClientException(
+                    clientName = clientName,
+                    message = errorDetails,
+                    cause = e
+                )
+            }
+            .let { processReasoningAwareStream(it) }
+            .requireEndFrame()
+    }
+
+    private fun processReasoningAwareStream(
+        response: Flow<ReasoningAwareStreamResponse>
+    ): Flow<StreamFrame> = buildStreamFrameFlow {
+        var finishReason: String? = null
+        var metaInfo: ResponseMetaInfo? = null
+
+        response.collect { chunk ->
+            chunk.choices.firstOrNull()?.let { choice ->
+                choice.delta?.content?.let { emitTextDelta(it, choice.index) }
+                choice.delta?.reasoningContent?.let { emitReasoningDelta(text = it, index = choice.index) }
+                choice.delta?.toolCalls?.forEach { toolCall ->
+                    emitToolCallDelta(
+                        id = toolCall.id,
+                        name = toolCall.function?.name,
+                        args = toolCall.function?.arguments,
+                        index = toolCall.index
+                    )
+                }
+
+                choice.finishReason?.let { finishReason = it }
+            }
+
+            chunk.usage?.let { metaInfo = createMetaInfo(it) }
+        }
+
+        emitEnd(finishReason, metaInfo)
+    }
+
+    override suspend fun executeMultipleChoices(
+        prompt: Prompt,
+        model: LLModel,
+        tools: List<ToolDescriptor>
+    ): List<LLMChoice> {
+        val state = requireChatState()
+        return super.executeMultipleChoices(prompt.prepareForModel(model, state), model, tools)
+    }
+
+    private fun Prompt.prepareForModel(
+        model: LLModel,
+        state: CustomServiceChatCompletionSettingsState
+    ): Prompt {
+        return when {
+            model.hasResponsesEndpointCapability() ->
+                withParams(params.toCustomOpenAIResponsesParams(state))
+
+            params is OpenAIResponsesParams ->
+                withParams(params.toCustomOpenAIParams(state))
+
+            else -> this
+        }
+    }
+
+    override fun decodeResponse(data: String): OpenAIChatCompletionResponse {
+        return json.decodeFromString(data)
+    }
+
+    override suspend fun getCodeCompletion(infillRequest: InfillRequest): String {
+        val state = requireCodeCompletionState()
+        val url = requireNotNull(state.url)
+        val payload = postCompletionJson(
+            client = baseClient,
+            url = url,
+            headers = replaceCredentialPlaceholders(state.headers, apiKey),
+            body = buildCodeCompletionRequestBody(state, infillRequest)
+        )
+
+        return if (
+            state.infillTemplate == InfillPromptTemplate.CHAT_COMPLETION ||
+            state.parseResponseAsChatCompletions
+        ) {
+            parseOpenAIChatCompletion(payload)
+        } else {
+            parseOpenAITextCompletion(payload)
+        }
+    }
+
+    override fun serializeProviderChatRequest(
+        messages: List<OpenAIMessage>,
+        model: LLModel,
+        tools: List<OpenAITool>?,
+        toolChoice: OpenAIToolChoice?,
+        params: LLMParams,
+        stream: Boolean
+    ): String {
+        val state = requireChatState()
+        val isDeepSeek = isDeepSeekModelOrEndpoint(model.id, state.url)
+        val isDeepSeekReasoner = isDeepSeekReasonerModel(model.id)
+        val customParams: CustomOpenAIParams = params.toCustomOpenAIParams(state)
+        val streamRequest = stream && state.shouldStream()
+        val preparedMessages = normalizeOpenAICompatibleMessages(
+            messages = messages,
+            isDeepSeek = isDeepSeek,
+            isReasoner = isDeepSeekReasoner
+        )
+        val additionalProperties = buildCustomOpenAIAdditionalProperties(
+            body = state.body,
+            messages = preparedMessages,
+            streamRequest = streamRequest,
+            credential = apiKey,
+            json = json
+        )
+        val responseFormat = if (isDeepSeek && customParams.schema != null) {
+            // DeepSeek API doesn't support json_schema response_format and rejects it with 400 Bad Request.
+            OpenAIResponseFormat.JsonObject()
+        } else {
+            createResponseFormat(customParams.schema, model)
+        }
+
+        // Never send an empty tools list or toolChoice without tools, which strict endpoints reject with 400.
+        val effectiveTools = tools?.takeIf { it.isNotEmpty() }
+        val effectiveToolChoice = if (effectiveTools != null) {
+            customParams.toolChoice?.toOpenAIToolChoice()
+        } else {
+            null
+        }
+
+        val request = CustomOpenAIChatCompletionRequest(
+            messages = preparedMessages,
+            model = model.id,
+            stream = streamRequest,
+            temperature = customParams.temperature,
+            tools = effectiveTools,
+            toolChoice = effectiveToolChoice,
+            topP = customParams.topP,
+            topLogprobs = if (isDeepSeek) null else customParams.topLogprobs,
+            maxTokens = customParams.maxTokens,
+            frequencyPenalty = customParams.frequencyPenalty,
+            presencePenalty = customParams.presencePenalty,
+            responseFormat = responseFormat,
+            stop = customParams.stop,
+            logprobs = if (isDeepSeek) null else customParams.logprobs,
+            topK = if (isDeepSeek) null else customParams.topK,
+            repetitionPenalty = if (isDeepSeek) null else customParams.repetitionPenalty,
+            minP = if (isDeepSeek) null else customParams.minP,
+            topA = if (isDeepSeek) null else customParams.topA,
+            prediction = if (isDeepSeek) null else customParams.speculation?.let { OpenAIStaticContent(Content.Text(it)) },
+            transforms = if (isDeepSeek) null else customParams.transforms,
+            models = if (isDeepSeek) null else customParams.models,
+            route = if (isDeepSeek) null else customParams.route,
+            user = customParams.user,
+            additionalProperties = additionalProperties,
+        )
+
+        return ensureToolCallTypes(
+            json.encodeToString(CustomOpenAIChatCompletionRequestSerializer, request),
+            json,
+            isDeepSeek = isDeepSeek
+        )
+    }
+
+    private fun buildCodeCompletionRequestBody(
+        state: CustomServiceCodeCompletionSettingsState,
+        infillRequest: InfillRequest
+    ): String {
+        return if (state.infillTemplate == InfillPromptTemplate.CHAT_COMPLETION) {
+            val messages = listOf(
+                mapOf(
+                    "role" to "system",
+                    "content" to (
+                            "You are a code completion assistant. Complete the code between the given prefix and suffix. " +
+                                    "Return only the missing code that should be inserted, without any formatting, explanations, or markdown."
+                            )
+                ),
+                mapOf(
+                    "role" to "user",
+                    "content" to (
+                            "<PREFIX>\n${infillRequest.prefix}\n</PREFIX>\n\n" +
+                                    "<SUFFIX>\n${infillRequest.suffix}\n</SUFFIX>\n\nComplete:"
+                            )
+                )
+            )
+            val transformedBody = state.body.entries.mapNotNull { (key, value) ->
+                when (key.lowercase()) {
+                    "messages" -> key to messages
+                    "prompt", "suffix" -> null
+                    "stream" -> key to false
+                    else -> key to transformCodeCompletionValue(
+                        value = value,
+                        template = InfillPromptTemplate.CHAT_COMPLETION,
+                        infillRequest = infillRequest
+                    )
+                }
+            }.toMap().toMutableMap()
+
+            if (!transformedBody.containsKey("messages")) {
+                transformedBody["messages"] = messages
+            }
+
+            JsonMapper.mapper.writeValueAsString(transformedBody)
+        } else {
+            JsonMapper.mapper.writeValueAsString(
+                state.body.entries.associate { (key, value) ->
+                    when (key.lowercase()) {
+                        "stop" -> key to transformCodeCompletionStopValue(
+                            value = value,
+                            template = state.infillTemplate,
+                            infillRequest = infillRequest
+                        )
+
+                        "stream" -> key to false
+                        else -> key to transformCodeCompletionValue(
+                            value = value,
+                            template = state.infillTemplate,
+                            infillRequest = infillRequest
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    private fun replaceCredentialPlaceholders(
+        headers: Map<String, String>,
+        credential: String?
+    ): Map<String, String> {
+        return headers.mapValues { (_, value) ->
+            if (credential != null && value.contains(CUSTOM_SERVICE_API_KEY_PLACEHOLDER)) {
+                value.replace(CUSTOM_SERVICE_API_KEY_PLACEHOLDER, credential)
+            } else {
+                value
+            }
+        }
+    }
+
+    private fun transformCodeCompletionStopValue(
+        value: Any,
+        template: InfillPromptTemplate,
+        infillRequest: InfillRequest
+    ): Any {
+        if (value !is String) {
+            return transformCodeCompletionValue(value, template, infillRequest)
+        }
+
+        if (value.isEmpty()) {
+            return value
+        }
+
+        return if (value.startsWith("[") && value.endsWith("]")) {
+            ObjectMapper().readValue(value, object : TypeReference<List<String>>() {})
+        } else {
+            value.split(",").map { StringEscapeUtils.unescapeJava(it.trim()) }
+        }
+    }
+
+    private fun transformCodeCompletionValue(
+        value: Any,
+        template: InfillPromptTemplate,
+        infillRequest: InfillRequest
+    ): Any {
+        if (value !is String) {
+            return when (value) {
+                is Map<*, *> -> value.entries
+                    .filter { it.key != null }
+                    .associate { (nestedKey, nestedValue) ->
+                        nestedKey.toString() to transformCodeCompletionValue(
+                            value = nestedValue ?: "",
+                            template = template,
+                            infillRequest = infillRequest
+                        )
+                    }
+
+                is Iterable<*> -> value.map {
+                    transformCodeCompletionValue(it ?: "", template, infillRequest)
+                }
+
+                is Array<*> -> value.map {
+                    transformCodeCompletionValue(it ?: "", template, infillRequest)
+                }
+
+                else -> value
+            }
+        }
+
+        val replaced = if (value.contains(CUSTOM_SERVICE_API_KEY_PLACEHOLDER)) {
+            value.replace(CUSTOM_SERVICE_API_KEY_PLACEHOLDER, apiKey)
+        } else {
+            value
+        }
+
+        return when (replaced) {
+            Placeholder.FIM_PROMPT.code -> template.buildPrompt(infillRequest)
+            Placeholder.PREFIX.code -> infillRequest.prefix
+            Placeholder.SUFFIX.code -> infillRequest.suffix
+            else -> replaced.takeIf {
+                it.contains(Placeholder.PREFIX.code) || it.contains(Placeholder.SUFFIX.code)
+            }?.replace(Placeholder.PREFIX.code, infillRequest.prefix)
+                ?.replace(Placeholder.SUFFIX.code, infillRequest.suffix)
+                ?: replaced
+        }
+    }
+}
+
+internal fun buildCustomOpenAIAdditionalProperties(
+    body: Map<String, Any>,
+    messages: List<OpenAIMessage>,
+    streamRequest: Boolean,
+    credential: String,
+    json: Json
+): Map<String, JsonElement>? = body
+    .filterKeys { it !in CUSTOM_OPENAI_RESERVED_BODY_KEYS }
+    .mapValues { (key, value) ->
+        transformCustomOpenAIBodyValue(
+            key = key,
+            value = value,
+            streamRequest = streamRequest,
+            messages = messages,
+            credential = credential,
+            json = json
+        )
+    }
+    .takeIf { it.isNotEmpty() }
+
+internal fun transformCustomOpenAIBodyValue(
+    key: String?,
+    value: Any?,
+    streamRequest: Boolean,
+    messages: List<OpenAIMessage>,
+    credential: String,
+    json: Json
+): JsonElement {
+    return when (value) {
+        null -> JsonNull
+        is JsonElement -> value
+        is String -> when {
+            !streamRequest && key == "stream" -> JsonPrimitive(false)
+            CustomServicePlaceholders.isMessages(value) -> json.parseToJsonElement(
+                json.encodeToString(ListSerializer(OpenAIMessage.serializer()), messages)
+            )
+
+            CustomServicePlaceholders.isPrompt(value) -> JsonPrimitive(
+                renderCustomOpenAIPrompt(
+                    messages,
+                    json
+                )
+            )
+
+            value.contains($$"$CUSTOM_SERVICE_API_KEY") -> {
+                JsonPrimitive(value.replace($$"$CUSTOM_SERVICE_API_KEY", credential))
+            }
+
+            else -> JsonPrimitive(value)
+        }
+
+        is Number -> JsonPrimitive(value)
+        is Boolean -> JsonPrimitive(value)
+        is Map<*, *> -> JsonObject(
+            value.entries
+                .filter { (nestedKey, _) -> nestedKey != null }
+                .associate { (nestedKey, nestedValue) ->
+                    nestedKey.toString() to transformCustomOpenAIBodyValue(
+                        key = nestedKey.toString(),
+                        value = nestedValue,
+                        streamRequest = streamRequest,
+                        messages = messages,
+                        credential = credential,
+                        json = json
+                    )
+                }
+        )
+
+        is Iterable<*> -> JsonArray(
+            value.map { item ->
+                transformCustomOpenAIBodyValue(
+                    key = null,
+                    value = item,
+                    streamRequest = streamRequest,
+                    messages = messages,
+                    credential = credential,
+                    json = json
+                )
+            }
+        )
+
+        is Array<*> -> JsonArray(
+            value.map { item ->
+                transformCustomOpenAIBodyValue(
+                    key = null,
+                    value = item,
+                    streamRequest = streamRequest,
+                    messages = messages,
+                    credential = credential,
+                    json = json
+                )
+            }
+        )
+
+        else -> JsonPrimitive(value.toString())
+    }
+}
+
+internal fun renderCustomOpenAIPrompt(messages: List<OpenAIMessage>, json: Json): String {
+    return messages.joinToString(separator = "\n\n") { message ->
+        message.content?.text()?.takeIf { it.isNotBlank() }
+            ?: json.encodeToString(OpenAIMessage.serializer(), message)
+    }
+}
+
+private val FlattenCustomOpenAIAdditionalPropertiesPlugin = createClientPlugin(
+    "FlattenCustomOpenAIAdditionalProperties"
+) {
+    transformRequestBody { _, content, _ ->
+        val requestBody = content as? String ?: return@transformRequestBody null
+        val flattened = flattenSerializedAdditionalProperties(
+            requestBody,
+            agentJson
+        )
+        if (flattened == requestBody) {
+            null
+        } else {
+            TextContent(flattened, ContentType.Application.Json)
+        }
+    }
+}
+
+internal fun flattenSerializedAdditionalProperties(
+    requestBody: String,
+    json: Json
+): String {
+    val payload = runCatching { json.parseToJsonElement(requestBody) }.getOrNull()?.jsonObject
+        ?: return requestBody
+    val additionalProperties = payload["additional_properties"] as? JsonObject
+        ?: return requestBody
+
+    val flattened = buildJsonObject {
+        payload.entries
+            .filterNot { (key, _) -> key == "additional_properties" }
+            .forEach { (key, value) -> put(key, value) }
+        additionalProperties.entries
+            .filterNot { (key, _) -> payload.containsKey(key) }
+            .forEach { (key, value) -> put(key, value) }
+    }
+
+    return flattened.toString()
+}
+
+internal object CustomOpenAIChatCompletionRequestSerializer :
+    CustomOpenAIAdditionalPropertiesFlatteningSerializer(CustomOpenAIChatCompletionRequest.serializer())
+
+abstract class CustomOpenAIAdditionalPropertiesFlatteningSerializer(tSerializer: KSerializer<CustomOpenAIChatCompletionRequest>) :
+    JsonTransformingSerializer<CustomOpenAIChatCompletionRequest>(tSerializer) {
+
+    private val additionalPropertiesField = "additional_properties"
+
+    @OptIn(ExperimentalSerializationApi::class)
+    private val knownProperties = tSerializer.descriptor.elementNames
+
+    override fun transformSerialize(element: JsonElement): JsonElement {
+        val obj = element.jsonObject
+
+        return buildJsonObject {
+            obj.entries.asSequence()
+                .filterNot { (key, _) -> key == additionalPropertiesField }
+                .forEach { (key, value) -> put(key, value) }
+
+            obj[additionalPropertiesField]?.jsonObject?.entries
+                ?.filterNot { (key, _) -> obj.containsKey(key) }
+                ?.forEach { (key, value) -> put(key, value) }
+        }
+    }
+
+    override fun transformDeserialize(element: JsonElement): JsonElement {
+        val obj = element.jsonObject
+        val (known, additional) = obj.entries.partition { (key, _) -> key in knownProperties }
+
+        return buildJsonObject {
+            known.forEach { (key, value) -> put(key, value) }
+
+            if (additional.isNotEmpty()) {
+                put(
+                    additionalPropertiesField,
+                    buildJsonObject {
+                        additional.forEach { (key, value) -> put(key, value) }
+                    }
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Normalizes tool parameter schemas for DeepSeek and strict OpenAI-compatible providers:
+ * - Simplifies nullable types represented as `anyOf: [{type: null}, {type: T}]` into `{type: T}`.
+ * - Removes empty `required: []` arrays (DeepSeek rejects empty required lists).
+ * - Strips `description: ""` empty string fields inside anyOf branches.
+ */
+internal fun sanitizeToolSchemaForDeepSeek(element: JsonElement): JsonElement {
+    return when (element) {
+        is JsonObject -> {
+            // Check if this object represents an `anyOf` pattern with null and a concrete type
+            val anyOf = element["anyOf"] as? JsonArray
+            if (anyOf != null && anyOf.size == 2) {
+                val nonNullTypeObj = anyOf.mapNotNull { it as? JsonObject }.firstOrNull {
+                    it["type"]?.let { t -> (t as? JsonPrimitive)?.content != "null" } == true
+                }
+                if (nonNullTypeObj != null) {
+                    val remainingProps = element.filterKeys { it != "anyOf" }
+                    return buildJsonObject {
+                        remainingProps.forEach { (k, v) -> put(k, sanitizeToolSchemaForDeepSeek(v)) }
+                        nonNullTypeObj.forEach { (k, v) ->
+                            if (!remainingProps.containsKey(k)) put(k, sanitizeToolSchemaForDeepSeek(v))
+                        }
+                    }
+                }
+            }
+
+            buildJsonObject {
+                element.forEach { (key, value) ->
+                    when {
+                        key == "required" && value is JsonArray && value.isEmpty() -> {
+                            // Omit empty required array
+                        }
+                        key == "description" && value is JsonPrimitive && value.content.isBlank() -> {
+                            // Omit blank descriptions
+                        }
+                        else -> put(key, sanitizeToolSchemaForDeepSeek(value))
+                    }
+                }
+            }
+        }
+        is JsonArray -> buildJsonArray {
+            element.forEach { add(sanitizeToolSchemaForDeepSeek(it)) }
+        }
+        else -> element
+    }
+}
+
+/**
+ * Ensures that every tool-call entry in `tool_calls` and every entry in `tools` carries an
+ * explicit `"type": "function"` field. The koog `OpenAIToolCall`/`OpenAITool` models keep
+ * `type` as a body property that is not serialized, while DeepSeek's Chat Completions API
+ * requires it to be present.
+ *
+ * For DeepSeek endpoints, also sanitizes function parameter schemas (simplifies `anyOf` nullability
+ * and eliminates empty `required` lists).
+ */
+internal fun ensureToolCallTypes(body: String, json: Json, isDeepSeek: Boolean = false): String {
+    val root = runCatching { json.parseToJsonElement(body) }.getOrNull() ?: return body
+
+    fun ensureType(obj: JsonObject): JsonElement {
+        val withType = if (obj.containsKey("type")) obj
+        else buildJsonObject {
+            put("type", JsonPrimitive("function"))
+            obj.forEach { (key, value) -> put(key, value) }
+        }
+
+        if (!isDeepSeek) return withType
+
+        val functionObj = withType["function"] as? JsonObject ?: return withType
+        val parameters = functionObj["parameters"] ?: return withType
+        val sanitizedParams = sanitizeToolSchemaForDeepSeek(parameters)
+
+        return buildJsonObject {
+            withType.forEach { (k, v) ->
+                if (k == "function") {
+                    put("function", buildJsonObject {
+                        functionObj.forEach { (fk, fv) ->
+                            if (fk == "parameters") put("parameters", sanitizedParams)
+                            else put(fk, fv)
+                        }
+                    })
+                } else {
+                    put(k, v)
+                }
+            }
+        }
+    }
+
+    fun transform(value: JsonElement): JsonElement = when (value) {
+        is JsonObject -> buildJsonObject {
+            value.forEach { (key, child) ->
+                when {
+                    (key == "tool_calls" || key == "tools") && child is JsonArray -> {
+                        put(
+                            key,
+                            buildJsonArray {
+                                child.forEach { entry ->
+                                    add((entry as? JsonObject)?.let(::ensureType) ?: transform(entry))
+                                }
+                            }
+                        )
+                    }
+
+                    else -> put(key, transform(child))
+                }
+            }
+        }
+
+        is JsonArray -> buildJsonArray { value.forEach { add(transform(it)) } }
+        else -> value
+    }
+
+    return transform(root).toString()
+}
+
+/**
+ * Normalizes the message history before it is serialized for an OpenAI-compatible
+ * provider. Reasoning-only assistant turns (produced from `Message.Reasoning`) are merged
+ * with the following assistant turn so the outgoing request never contains two consecutive
+ * `assistant` roles, which DeepSeek and other strict providers reject with a 400. Empty
+ * tool-call arguments are coerced to a valid `"{}"` JSON object.
+ *
+ * For DeepSeek endpoints/models:
+ * - `deepseek-chat` (non-reasoner) rejects `reasoning_content` in assistant turns with 400 Bad Request.
+ *   Only `deepseek-reasoner` allows `reasoning_content` to be passed back.
+ * - Assistant messages with `tool_calls` require `content` to be present (e.g. empty string)
+ *   to avoid 400 Bad Request on strict parsers.
+ */
+internal fun normalizeOpenAICompatibleMessages(
+    messages: List<OpenAIMessage>,
+    isDeepSeek: Boolean = false,
+    isReasoner: Boolean = false
+): List<OpenAIMessage> {
+    val result = mutableListOf<OpenAIMessage>()
+    for (message in messages) {
+        val previous = result.lastOrNull()
+        if (previous is OpenAIMessage.Assistant && message is OpenAIMessage.Assistant) {
+            result[result.lastIndex] = mergeAssistantMessages(previous, message)
+        } else {
+            result += normalizeAssistantMessage(message)
+        }
+    }
+
+    if (!isDeepSeek) {
+        return result
+    }
+
+    return result.map { msg ->
+        if (msg is OpenAIMessage.Assistant) {
+            val sanitizedReasoning = if (isReasoner) msg.reasoningContent else null
+            val sanitizedContent = when {
+                msg.content != null -> msg.content
+                !msg.toolCalls.isNullOrEmpty() -> Content.Text("")
+                else -> null
+            }
+            if (sanitizedReasoning != msg.reasoningContent || sanitizedContent != msg.content) {
+                OpenAIMessage.Assistant(
+                    content = sanitizedContent,
+                    reasoningContent = sanitizedReasoning,
+                    audio = msg.audio,
+                    name = msg.name,
+                    refusal = msg.refusal,
+                    toolCalls = msg.toolCalls,
+                    annotations = msg.annotations
+                )
+            } else {
+                msg
+            }
+        } else {
+            msg
+        }
+    }
+}
+
+private fun normalizeAssistantMessage(message: OpenAIMessage): OpenAIMessage =
+    if (message is OpenAIMessage.Assistant) message.withNormalizedToolCalls() else message
+
+private fun OpenAIMessage.Assistant.withNormalizedToolCalls(): OpenAIMessage.Assistant {
+    val calls = toolCalls ?: return this
+    return OpenAIMessage.Assistant(
+        content = content,
+        reasoningContent = reasoningContent,
+        audio = audio,
+        name = name,
+        refusal = refusal,
+        toolCalls = calls.map { it.withNormalizedArguments() },
+        annotations = annotations
+    )
+}
+
+private fun OpenAIToolCall.withNormalizedArguments(): OpenAIToolCall {
+    val arguments = function.arguments.takeIf { it.isNotBlank() } ?: "{}"
+    return OpenAIToolCall(
+        id = id,
+        function = OpenAIFunction(name = function.name, arguments = arguments)
+    )
+}
+
+private fun mergeAssistantMessages(
+    previous: OpenAIMessage.Assistant,
+    next: OpenAIMessage.Assistant
+): OpenAIMessage.Assistant {
+    // A reasoning-only assistant carries its reasoning duplicated into `content` (koog
+    // sets both to the same value); detect it so reasoning never leaks into `content`.
+    val previousIsPureReasoning = previous.reasoningContent != null &&
+        previous.content?.text() == previous.reasoningContent
+    val nextIsPureReasoning = next.reasoningContent != null &&
+        next.content?.text() == next.reasoningContent
+
+    val mergedContent = when {
+        !nextIsPureReasoning && next.content != null -> next.content
+        !previousIsPureReasoning && previous.content != null -> previous.content
+        else -> null
+    }
+
+    // DeepSeek requires every reasoning_content and tool_call from the merged turns to be
+    // sent back, so neither side may be dropped.
+    val mergedReasoning = listOfNotNull(previous.reasoningContent, next.reasoningContent)
+        .joinToString("\n")
+        .takeIf { it.isNotEmpty() }
+    val mergedToolCalls = (previous.toolCalls.orEmpty() + next.toolCalls.orEmpty())
+        .map { it.withNormalizedArguments() }
+        .takeIf { it.isNotEmpty() }
+
+    return OpenAIMessage.Assistant(
+        content = mergedContent,
+        reasoningContent = mergedReasoning,
+        audio = next.audio ?: previous.audio,
+        name = next.name ?: previous.name,
+        refusal = next.refusal ?: previous.refusal,
+        toolCalls = mergedToolCalls,
+        annotations = next.annotations ?: previous.annotations
+    )
+}
+
+@Serializable
+internal class ReasoningAwareStreamDelta(
+    val content: String? = null,
+    val reasoningContent: String? = null,
+    val toolCalls: List<ReasoningAwareToolCall>? = null,
+)
+
+@Serializable
+internal class ReasoningAwareToolCall(
+    val index: Int = 0,
+    val id: String? = null,
+    val function: ReasoningAwareFunction? = null,
+)
+
+@Serializable
+internal class ReasoningAwareFunction(
+    val name: String? = null,
+    val arguments: String? = null,
+)
+
+@Serializable
+internal class ReasoningAwareStreamChoice(
+    val delta: ReasoningAwareStreamDelta? = null,
+    val finishReason: String? = null,
+    val index: Int = 0,
+)
+
+@Serializable
+internal class ReasoningAwareStreamResponse(
+    val choices: List<ReasoningAwareStreamChoice> = emptyList(),
+    val usage: OpenAIUsage? = null,
+)
+
+internal fun isDeepSeekModelOrEndpoint(modelId: String?, url: String?): Boolean {
+    val model = modelId?.lowercase().orEmpty()
+    val endpoint = url?.lowercase().orEmpty()
+    return model.contains("deepseek") || endpoint.contains("deepseek")
+}
+
+internal fun isDeepSeekReasonerModel(modelId: String?): Boolean {
+    val model = modelId?.lowercase().orEmpty()
+    return model.contains("reasoner") || model.contains("r1")
+}
+
+internal fun extractDetailedErrorMessage(e: Throwable): String {
+    val koogException = generateSequence(e) { it.cause }
+        .filterIsInstance<KoogHttpClientException>()
+        .firstOrNull()
+
+    val statusCode = koogException?.statusCode
+    val errorBody = koogException?.errorBody
+
+    if (!errorBody.isNullOrBlank()) {
+        val parsedMessage = extractProviderErrorMessage(errorBody)
+        val statusPrefix = if (statusCode != null) " (HTTP $statusCode)" else ""
+        return if (!parsedMessage.isNullOrBlank()) {
+            "Provider error$statusPrefix: $parsedMessage"
+        } else {
+            "Provider error$statusPrefix: ${errorBody.trim()}"
+        }
+    }
+
+    val sseException = generateSequence(e) { it.cause }
+        .filterIsInstance<SSEClientException>()
+        .firstOrNull()
+    if (sseException != null) {
+        val status = sseException.response?.status?.value
+        val statusMsg = if (status != null) " (HTTP $status)" else ""
+        return "Streaming error$statusMsg: ${sseException.message ?: "Connection failed"}"
+    }
+
+    return e.message ?: "Unknown client error"
+}
+
+internal fun extractProviderErrorMessage(body: String): String? {
+    return runCatching {
+        val json = agentJson.parseToJsonElement(body).jsonObject
+        val errorObj = json["error"]
+        when (errorObj) {
+            is JsonObject -> errorObj["message"]?.jsonPrimitive?.contentOrNull
+                ?: errorObj["detail"]?.jsonPrimitive?.contentOrNull
+            is JsonPrimitive -> errorObj.contentOrNull
+            else -> json["message"]?.jsonPrimitive?.contentOrNull
+                ?: json["detail"]?.jsonPrimitive?.contentOrNull
+        }
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+}
