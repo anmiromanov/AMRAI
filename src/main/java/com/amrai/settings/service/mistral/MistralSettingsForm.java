@@ -1,6 +1,6 @@
 package com.amrai.settings.service.mistral;
 
-import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.application.impl.EdtExecutorService;
 import com.intellij.ui.components.JBPasswordField;
 import com.intellij.util.ui.FormBuilder;
 import com.intellij.util.ui.UI;
@@ -8,7 +8,6 @@ import com.amrai.CodeGPTBundle;
 import com.amrai.credentials.CredentialsStore;
 import com.amrai.ui.UIUtil;
 import javax.swing.JPanel;
-import javax.swing.SwingUtilities;
 import org.jetbrains.annotations.Nullable;
 
 public class MistralSettingsForm {
@@ -18,12 +17,8 @@ public class MistralSettingsForm {
   public MistralSettingsForm(MistralSettingsState settings) {
     apiKeyField = new JBPasswordField();
     apiKeyField.setColumns(30);
-    ApplicationManager.getApplication().executeOnPooledThread(() -> {
-      var apiKey = CredentialsStore.getCredential(
-          CredentialsStore.CredentialKey.MistralApiKey.INSTANCE
-      );
-      SwingUtilities.invokeLater(() -> apiKeyField.setText(apiKey));
-    });
+    CredentialsStore.loadCredentialAsync(CredentialsStore.CredentialKey.MistralApiKey.INSTANCE)
+        .thenAcceptAsync(apiKeyField::setText, EdtExecutorService.getInstance());
   }
 
   public JPanel getForm() {
@@ -46,10 +41,8 @@ public class MistralSettingsForm {
   }
 
   public void resetForm() {
-    var state = MistralSettings.getCurrentState();
-    apiKeyField.setText(
-        CredentialsStore.getCredential(CredentialsStore.CredentialKey.MistralApiKey.INSTANCE)
-    );
+    apiKeyField.setText(CredentialsStore.getCachedCredential(
+        CredentialsStore.CredentialKey.MistralApiKey.INSTANCE));
   }
 
   public @Nullable String getApiKey() {

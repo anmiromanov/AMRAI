@@ -1,6 +1,6 @@
 package com.amrai.settings.service.openai;
 
-import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.application.impl.EdtExecutorService;
 import com.intellij.ui.components.JBCheckBox;
 import com.intellij.ui.components.JBPasswordField;
 import com.intellij.ui.components.JBTextField;
@@ -10,7 +10,6 @@ import com.amrai.credentials.CredentialsStore;
 import com.amrai.credentials.CredentialsStore.CredentialKey;
 import com.amrai.ui.UIUtil;
 import javax.swing.JPanel;
-import javax.swing.SwingUtilities;
 import org.jetbrains.annotations.Nullable;
 
 public class OpenAISettingsForm {
@@ -22,10 +21,8 @@ public class OpenAISettingsForm {
   public OpenAISettingsForm(OpenAISettingsState settings) {
     apiKeyField = new JBPasswordField();
     apiKeyField.setColumns(30);
-    ApplicationManager.getApplication().executeOnPooledThread(() -> {
-      var apiKey = CredentialsStore.getCredential(CredentialKey.OpenaiApiKey.INSTANCE);
-      SwingUtilities.invokeLater(() -> apiKeyField.setText(apiKey));
-    });
+    CredentialsStore.loadCredentialAsync(CredentialKey.OpenaiApiKey.INSTANCE)
+        .thenAcceptAsync(apiKeyField::setText, EdtExecutorService.getInstance());
     organizationField = new JBTextField(settings.getOrganization(), 30);
     codeCompletionsEnabledCheckBox = new JBCheckBox(
         CodeGPTBundle.get("codeCompletionsForm.enableFeatureText"),
@@ -64,7 +61,7 @@ public class OpenAISettingsForm {
 
   public void resetForm() {
     var state = OpenAISettings.getCurrentState();
-    apiKeyField.setText(CredentialsStore.getCredential(CredentialKey.OpenaiApiKey.INSTANCE));
+    apiKeyField.setText(CredentialsStore.getCachedCredential(CredentialKey.OpenaiApiKey.INSTANCE));
     organizationField.setText(state.getOrganization());
     codeCompletionsEnabledCheckBox.setSelected(state.isCodeCompletionsEnabled());
   }

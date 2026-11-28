@@ -31,4 +31,8 @@ class OllamaSettingsConfigurable : Configurable {
     override fun reset() {
         component.resetForm()
     }
+
+    override fun disposeUIResources() {
+        component.dispose()
+    }
 }

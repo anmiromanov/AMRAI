@@ -4,6 +4,7 @@ import com.intellij.notification.NotificationType
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.application.runInEdt
 import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.observable.util.whenTextChangedFromUi
@@ -16,7 +17,8 @@ import com.intellij.util.concurrency.AppExecutorUtil
 import com.intellij.util.ui.FormBuilder
 import com.amrai.CodeGPTBundle
 import com.amrai.credentials.CredentialsStore.CredentialKey.OllamaApikey
-import com.amrai.credentials.CredentialsStore.getCredential
+import com.amrai.credentials.CredentialsStore.getCachedCredential
+import com.amrai.credentials.CredentialsStore.loadCredential
 import com.amrai.credentials.CredentialsStore.setCredential
 import com.amrai.agent.clients.HttpClientProvider
 import com.amrai.settings.service.CodeCompletionConfigurationForm
@@ -25,6 +27,7 @@ import com.amrai.ui.OverlayUtil
 import com.amrai.ui.UIUtil
 import com.amrai.ui.URLTextField
 import com.amrai.util.JsonMapper
+import com.amrai.util.coroutines.DisposableCoroutineScope
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
@@ -47,6 +50,7 @@ class OllamaSettingsForm {
     private val modelComboBoxes: Map<FeatureType, ComboBox<String>>
     private val codeCompletionConfigurationForm: CodeCompletionConfigurationForm
     private val apiKeyField: JBPasswordField
+    private val coroutineScope = DisposableCoroutineScope()
 
     companion object {
         private val logger = thisLogger()
@@ -83,11 +87,18 @@ class OllamaSettingsForm {
         }
         apiKeyField = JBPasswordField().apply {
             columns = 30
-            text = runBlocking(Dispatchers.IO) {
-                getCredential(OllamaApikey)
-            }
+        }
+        loadApiKey()
+    }
+
+    private fun loadApiKey() {
+        coroutineScope.launch {
+            val apiKey = loadCredential(OllamaApikey)
+            runInEdt { apiKeyField.text = apiKey }
         }
     }
+
+    fun dispose() = coroutineScope.dispose()
 
     fun getForm(): JPanel = FormBuilder.createFormBuilder()
         .addComponent(TitledSeparator(CodeGPTBundle.get("shared.configuration")))
@@ -130,7 +141,7 @@ class OllamaSettingsForm {
             codeCompletionConfigurationForm.fimTemplate = fimTemplate
             codeCompletionConfigurationForm.fimOverride != fimOverride
         }
-        apiKeyField.text = getCredential(OllamaApikey)
+        apiKeyField.text = getCachedCredential(OllamaApikey)
     }
 
     fun applyChanges() {
@@ -151,7 +162,7 @@ class OllamaSettingsForm {
                 || codeCompletionConfigurationForm.isCodeCompletionsEnabled != codeCompletionsEnabled
                 || codeCompletionConfigurationForm.fimTemplate != fimTemplate
                 || codeCompletionConfigurationForm.fimOverride != fimOverride
-                || getApiKey() != getCredential(OllamaApikey)
+                || getApiKey() != getCachedCredential(OllamaApikey)
     }
 
     private fun refreshModels(currentModels: Map<FeatureType, String?>) {

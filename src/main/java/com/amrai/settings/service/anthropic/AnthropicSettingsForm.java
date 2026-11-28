@@ -1,6 +1,7 @@
 package com.amrai.settings.service.anthropic;
 
 import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.application.impl.EdtExecutorService;
 import com.intellij.ui.components.JBPasswordField;
 import com.intellij.ui.components.JBTextField;
 import com.intellij.util.ui.FormBuilder;
@@ -9,7 +10,6 @@ import com.amrai.CodeGPTBundle;
 import com.amrai.credentials.CredentialsStore;
 import com.amrai.ui.UIUtil;
 import javax.swing.JPanel;
-import javax.swing.SwingUtilities;
 import org.jetbrains.annotations.Nullable;
 
 public class AnthropicSettingsForm {
@@ -22,12 +22,8 @@ public class AnthropicSettingsForm {
   public AnthropicSettingsForm(AnthropicSettingsState settings) {
     apiKeyField = new JBPasswordField();
     apiKeyField.setColumns(30);
-    ApplicationManager.getApplication().executeOnPooledThread(() -> {
-      var apiKey = CredentialsStore.getCredential(
-          CredentialsStore.CredentialKey.AnthropicApiKey.INSTANCE
-      );
-      SwingUtilities.invokeLater(() -> apiKeyField.setText(apiKey));
-    });
+    CredentialsStore.loadCredentialAsync(CredentialsStore.CredentialKey.AnthropicApiKey.INSTANCE)
+        .thenAcceptAsync(apiKeyField::setText, EdtExecutorService.getInstance());
     apiVersionField = new JBTextField(settings.getApiVersion(), 35);
     modelField = new JBTextField(settings.getModel(), 35);
     baseHostField = new JBTextField(settings.getBaseHost(), 35);
@@ -73,7 +69,8 @@ public class AnthropicSettingsForm {
   public void resetForm() {
     var state = AnthropicSettings.getCurrentState();
     apiKeyField.setText(
-        CredentialsStore.getCredential(CredentialsStore.CredentialKey.AnthropicApiKey.INSTANCE)
+        CredentialsStore.getCachedCredential(
+            CredentialsStore.CredentialKey.AnthropicApiKey.INSTANCE)
     );
     apiVersionField.setText(state.getApiVersion());
     modelField.setText(state.getModel());

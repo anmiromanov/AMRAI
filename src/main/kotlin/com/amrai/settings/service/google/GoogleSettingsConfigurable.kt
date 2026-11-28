@@ -2,7 +2,6 @@ package com.amrai.settings.service.google;
 
 import com.intellij.openapi.options.Configurable
 import com.amrai.credentials.CredentialsStore.CredentialKey.GoogleApiKey
-import com.amrai.credentials.CredentialsStore.getCredential
 import com.amrai.credentials.CredentialsStore.setCredential
 import com.amrai.settings.service.ModelReplacementDialog
 import com.amrai.settings.service.ServiceType
@@ -22,7 +21,7 @@ class GoogleSettingsConfigurable : Configurable {
     }
 
     override fun isModified(): Boolean {
-        return component.isModified() || component.getApiKey() != getCredential(GoogleApiKey)
+        return component.isModified()
     }
 
     override fun apply() {
@@ -33,5 +32,9 @@ class GoogleSettingsConfigurable : Configurable {
 
     override fun reset() {
         component.resetForm()
+    }
+
+    override fun disposeUIResources() {
+        component.dispose()
     }
 }

@@ -4,7 +4,6 @@ import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.components.service
 import com.intellij.openapi.options.Configurable
 import com.amrai.credentials.CredentialsStore.CredentialKey.CodeGptApiKey
-import com.amrai.credentials.CredentialsStore.getCredential
 import com.amrai.credentials.CredentialsStore.setCredential
 import com.amrai.util.ApplicationUtil
 import javax.swing.JComponent
@@ -25,7 +24,7 @@ class CodeGPTServiceConfigurable : Configurable {
     }
 
     override fun isModified(): Boolean {
-        return component.isModified() || component.getApiKey() != getCredential(CodeGptApiKey)
+        return component.isModified()
     }
 
     override fun apply() {
@@ -40,5 +39,9 @@ class CodeGPTServiceConfigurable : Configurable {
 
     override fun reset() {
         component.resetForm()
+    }
+
+    override fun disposeUIResources() {
+        component.dispose()
     }
 }

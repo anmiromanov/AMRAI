@@ -3,7 +3,7 @@ package com.amrai.settings.service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.options.Configurable
 import com.amrai.credentials.CredentialsStore.CredentialKey.MistralApiKey
-import com.amrai.credentials.CredentialsStore.getCredential
+import com.amrai.credentials.CredentialsStore.getCachedCredential
 import com.amrai.credentials.CredentialsStore.setCredential
 import com.amrai.settings.service.mistral.MistralSettings
 import com.amrai.settings.service.mistral.MistralSettingsForm
@@ -24,7 +24,7 @@ class MistralServiceConfigurable : Configurable {
 
     override fun isModified(): Boolean {
         return component.getCurrentState() != service<MistralSettings>().state
-                || component.getApiKey() != getCredential(MistralApiKey)
+                || component.getApiKey() != getCachedCredential(MistralApiKey)
     }
 
     override fun apply() {

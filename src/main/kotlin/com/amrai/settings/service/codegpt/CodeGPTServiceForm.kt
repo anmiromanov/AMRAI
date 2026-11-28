@@ -1,5 +1,6 @@
 package com.amrai.settings.service.codegpt
 
+import com.intellij.openapi.application.runInEdt
 import com.intellij.openapi.components.service
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBPasswordField
@@ -7,12 +8,12 @@ import com.intellij.util.ui.FormBuilder
 import com.amrai.CodeGPTBundle
 import com.amrai.codecompletions.edit.GrpcClientService
 import com.amrai.credentials.CredentialsStore.CredentialKey.CodeGptApiKey
-import com.amrai.credentials.CredentialsStore.getCredential
+import com.amrai.credentials.CredentialsStore.getCachedCredential
+import com.amrai.credentials.CredentialsStore.loadCredential
 import com.amrai.credentials.CredentialsStore.setCredential
 import com.amrai.ui.UIUtil
 import com.amrai.util.ApplicationUtil
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
+import com.amrai.util.coroutines.DisposableCoroutineScope
 import javax.swing.JPanel
 
 class CodeGPTServiceForm {
@@ -20,6 +21,8 @@ class CodeGPTServiceForm {
     private val apiKeyField = JBPasswordField().apply {
         columns = 30
     }
+
+    private val coroutineScope = DisposableCoroutineScope()
 
     private val enableNextEditsEnabledCheckBox = JBCheckBox(
         CodeGPTBundle.get("codeCompletionsForm.enableNextEditText"),
@@ -32,9 +35,7 @@ class CodeGPTServiceForm {
     )
 
     init {
-        apiKeyField.text = runBlocking(Dispatchers.IO) {
-            getCredential(CodeGptApiKey)
-        }
+        loadApiKey()
     }
 
     fun getForm(): JPanel = FormBuilder.createFormBuilder()
@@ -66,7 +67,7 @@ class CodeGPTServiceForm {
     fun isModified() = service<CodeGPTServiceSettings>().state.run {
         enableNextEditsEnabledCheckBox.isSelected != nextEditsEnabled
                 || codeCompletionsEnabledCheckBox.isSelected != codeCompletionSettings.codeCompletionsEnabled
-                || getApiKey() != getCredential(CodeGptApiKey)
+                || getApiKey() != getCachedCredential(CodeGptApiKey)
     }
 
     fun applyChanges() {
@@ -86,6 +87,15 @@ class CodeGPTServiceForm {
             codeCompletionsEnabledCheckBox.isSelected =
                 codeCompletionSettings.codeCompletionsEnabled
         }
-        apiKeyField.text = getCredential(CodeGptApiKey)
+        apiKeyField.text = getCachedCredential(CodeGptApiKey)
     }
+
+    private fun loadApiKey() {
+        coroutineScope.launch {
+            val apiKey = loadCredential(CodeGptApiKey)
+            runInEdt { apiKeyField.text = apiKey }
+        }
+    }
+
+    fun dispose() = coroutineScope.dispose()
 }

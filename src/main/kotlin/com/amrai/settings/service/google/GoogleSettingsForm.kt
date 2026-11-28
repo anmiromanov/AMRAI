@@ -1,25 +1,24 @@
 package com.amrai.settings.service.google
 
-import com.intellij.openapi.components.service
+import com.intellij.openapi.application.runInEdt
 import com.intellij.ui.components.JBPasswordField
 import com.intellij.util.ui.FormBuilder
 import com.amrai.CodeGPTBundle
 import com.amrai.credentials.CredentialsStore.CredentialKey.GoogleApiKey
-import com.amrai.credentials.CredentialsStore.getCredential
+import com.amrai.credentials.CredentialsStore.getCachedCredential
+import com.amrai.credentials.CredentialsStore.loadCredential
 import com.amrai.ui.UIUtil
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
+import com.amrai.util.coroutines.DisposableCoroutineScope
 import javax.swing.JPanel
 
 class GoogleSettingsForm {
 
     private val apiKeyField = JBPasswordField()
+    private val coroutineScope = DisposableCoroutineScope()
 
     init {
         apiKeyField.columns = 30
-        apiKeyField.text = runBlocking(Dispatchers.IO) {
-            getCredential(GoogleApiKey)
-        }
+        loadApiKey()
     }
 
     fun getForm(): JPanel = FormBuilder.createFormBuilder()
@@ -36,8 +35,17 @@ class GoogleSettingsForm {
     fun getApiKey(): String? = String(apiKeyField.password).ifEmpty { null }
 
     fun resetForm() {
-        apiKeyField.text = getCredential(GoogleApiKey)
+        apiKeyField.text = getCachedCredential(GoogleApiKey)
     }
 
-    fun isModified(): Boolean = getApiKey() != getCredential(GoogleApiKey)
+    fun isModified(): Boolean = getApiKey() != getCachedCredential(GoogleApiKey)
+
+    private fun loadApiKey() {
+        coroutineScope.launch {
+            val apiKey = loadCredential(GoogleApiKey)
+            runInEdt { apiKeyField.text = apiKey }
+        }
+    }
+
+    fun dispose() = coroutineScope.dispose()
 }

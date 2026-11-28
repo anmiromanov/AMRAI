@@ -9,6 +9,7 @@ import com.amrai.Icons
 import com.amrai.credentials.CredentialsStore
 import com.amrai.credentials.CredentialsStore.CredentialKey.CodeGptApiKey
 import com.amrai.settings.GeneralSettings
+import com.amrai.util.coroutines.DisposableCoroutineScope
 import com.amrai.settings.prompts.ChatActionsState
 import com.amrai.settings.models.ModelSettings
 import com.amrai.settings.service.FeatureType

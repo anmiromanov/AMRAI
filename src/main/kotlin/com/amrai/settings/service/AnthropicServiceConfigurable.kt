@@ -3,7 +3,7 @@ package com.amrai.settings.service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.options.Configurable
 import com.amrai.credentials.CredentialsStore.CredentialKey.AnthropicApiKey
-import com.amrai.credentials.CredentialsStore.getCredential
+import com.amrai.credentials.CredentialsStore.getCachedCredential
 import com.amrai.credentials.CredentialsStore.setCredential
 import com.amrai.settings.service.anthropic.AnthropicSettings
 import com.amrai.settings.service.anthropic.AnthropicSettingsForm
@@ -24,7 +24,7 @@ class AnthropicServiceConfigurable : Configurable {
 
     override fun isModified(): Boolean {
         return component.getCurrentState() != service<AnthropicSettings>().state
-                || component.getApiKey() != getCredential(AnthropicApiKey)
+                || component.getApiKey() != getCachedCredential(AnthropicApiKey)
     }
 
     override fun apply() {

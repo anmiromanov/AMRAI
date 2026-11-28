@@ -16,12 +16,12 @@ class InceptionServiceConfigurable : Configurable {
 
     override fun createComponent(): JComponent {
         component = InceptionSettingsForm()
-        component.setApiKey(CredentialsStore.getCredential(InceptionApiKey))
+        CredentialsStore.warmUp(InceptionApiKey)
         return component.getForm()
     }
 
     override fun isModified(): Boolean {
-        return component.getApiKey() != CredentialsStore.getCredential(InceptionApiKey)
+        return component.getApiKey() != CredentialsStore.getCachedCredential(InceptionApiKey)
     }
 
     override fun apply() {
@@ -30,6 +30,11 @@ class InceptionServiceConfigurable : Configurable {
     }
 
     override fun reset() {
-        component.setApiKey(CredentialsStore.getCredential(InceptionApiKey))
+        component.setApiKey(CredentialsStore.getCachedCredential(InceptionApiKey))
+        component.loadApiKey()
+    }
+
+    override fun disposeUIResources() {
+        component.dispose()
     }
 }
