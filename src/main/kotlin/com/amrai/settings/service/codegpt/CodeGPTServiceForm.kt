@@ -67,7 +67,7 @@ class CodeGPTServiceForm {
     fun isModified() = service<CodeGPTServiceSettings>().state.run {
         enableNextEditsEnabledCheckBox.isSelected != nextEditsEnabled
                 || codeCompletionsEnabledCheckBox.isSelected != codeCompletionSettings.codeCompletionsEnabled
-                || getApiKey() != getCachedCredential(CodeGptApiKey)
+                || isApiKeyModified()
     }
 
     fun applyChanges() {
@@ -76,7 +76,11 @@ class CodeGPTServiceForm {
             codeCompletionSettings.codeCompletionsEnabled =
                 codeCompletionsEnabledCheckBox.isSelected
         }
-        setCredential(CodeGptApiKey, getApiKey())
+        // Do not write an empty value while the initial load is still in flight, otherwise the
+        // stored key would be erased just because the user toggled a checkbox.
+        if (!isApiKeyPendingLoad()) {
+            setCredential(CodeGptApiKey, getApiKey())
+        }
 
         ApplicationUtil.findCurrentProject()?.service<GrpcClientService>()?.refreshConnection()
     }
@@ -87,13 +91,29 @@ class CodeGPTServiceForm {
             codeCompletionsEnabledCheckBox.isSelected =
                 codeCompletionSettings.codeCompletionsEnabled
         }
-        apiKeyField.text = getCachedCredential(CodeGptApiKey)
+        val cached = getCachedCredential(CodeGptApiKey)
+        apiKeyField.text = cached
+        if (cached == null) loadApiKey()
     }
+
+    private fun isApiKeyModified(): Boolean {
+        val current = getApiKey()
+        val cached = getCachedCredential(CodeGptApiKey)
+        return when {
+            cached == null -> current != null
+            current == null -> false
+            else -> current != cached
+        }
+    }
+
+    private fun isApiKeyPendingLoad(): Boolean =
+        apiKeyField.password.isEmpty() && getCachedCredential(CodeGptApiKey) != null
 
     private fun loadApiKey() {
         coroutineScope.launch {
             val apiKey = loadCredential(CodeGptApiKey)
-            runInEdt { apiKeyField.text = apiKey }
+            // The user may have started typing while PasswordSafe was being read; don't clobber their input.
+            runInEdt { if (apiKeyField.password.isEmpty()) apiKeyField.text = apiKey }
         }
     }
 

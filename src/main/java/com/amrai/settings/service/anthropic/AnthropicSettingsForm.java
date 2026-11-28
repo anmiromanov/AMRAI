@@ -1,7 +1,6 @@
 package com.amrai.settings.service.anthropic;
 
 import com.intellij.openapi.application.ApplicationManager;
-import com.intellij.openapi.application.impl.EdtExecutorService;
 import com.intellij.ui.components.JBPasswordField;
 import com.intellij.ui.components.JBTextField;
 import com.intellij.util.ui.FormBuilder;
@@ -9,6 +8,7 @@ import com.intellij.util.ui.UI;
 import com.amrai.CodeGPTBundle;
 import com.amrai.credentials.CredentialsStore;
 import com.amrai.ui.UIUtil;
+import com.amrai.util.coroutines.AsyncUiLoader;
 import javax.swing.JPanel;
 import org.jetbrains.annotations.Nullable;
 
@@ -18,15 +18,15 @@ public class AnthropicSettingsForm {
   private final JBTextField apiVersionField;
   private final JBTextField modelField;
   private final JBTextField baseHostField;
+  private final AsyncUiLoader loader = new AsyncUiLoader();
 
   public AnthropicSettingsForm(AnthropicSettingsState settings) {
     apiKeyField = new JBPasswordField();
     apiKeyField.setColumns(30);
-    CredentialsStore.loadCredentialAsync(CredentialsStore.CredentialKey.AnthropicApiKey.INSTANCE)
-        .thenAcceptAsync(apiKeyField::setText, EdtExecutorService.getInstance());
     apiVersionField = new JBTextField(settings.getApiVersion(), 35);
     modelField = new JBTextField(settings.getModel(), 35);
     baseHostField = new JBTextField(settings.getBaseHost(), 35);
+    loadApiKey();
   }
 
   public JPanel getForm() {
@@ -68,10 +68,12 @@ public class AnthropicSettingsForm {
 
   public void resetForm() {
     var state = AnthropicSettings.getCurrentState();
-    apiKeyField.setText(
-        CredentialsStore.getCachedCredential(
-            CredentialsStore.CredentialKey.AnthropicApiKey.INSTANCE)
-    );
+    var cached = CredentialsStore.getCachedCredential(
+        CredentialsStore.CredentialKey.AnthropicApiKey.INSTANCE);
+    apiKeyField.setText(cached);
+    if (cached == null) {
+      loadApiKey();
+    }
     apiVersionField.setText(state.getApiVersion());
     modelField.setText(state.getModel());
     baseHostField.setText(state.getBaseHost());
@@ -80,5 +82,20 @@ public class AnthropicSettingsForm {
   public @Nullable String getApiKey() {
     var apiKey = new String(apiKeyField.getPassword());
     return apiKey.isEmpty() ? null : apiKey;
+  }
+
+  public void dispose() {
+    loader.dispose();
+  }
+
+  private void loadApiKey() {
+    loader.loadAsync(
+        () -> CredentialsStore.getCredential(CredentialsStore.CredentialKey.AnthropicApiKey.INSTANCE),
+        value -> {
+          // The user may have started typing while PasswordSafe was being read; don't clobber their input.
+          if (apiKeyField.getPassword().length == 0) {
+            apiKeyField.setText(value);
+          }
+        });
   }
 }

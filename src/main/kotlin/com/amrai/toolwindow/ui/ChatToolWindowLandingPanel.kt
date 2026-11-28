@@ -9,7 +9,6 @@ import com.amrai.Icons
 import com.amrai.credentials.CredentialsStore
 import com.amrai.credentials.CredentialsStore.CredentialKey.CodeGptApiKey
 import com.amrai.settings.GeneralSettings
-import com.amrai.util.coroutines.DisposableCoroutineScope
 import com.amrai.settings.prompts.ChatActionsState
 import com.amrai.settings.models.ModelSettings
 import com.amrai.settings.service.FeatureType
@@ -28,6 +27,8 @@ import javax.swing.JPanel
 class ChatToolWindowLandingPanel(onAction: (LandingPanelAction, Point) -> Unit) : ResponseMessagePanel() {
 
     init {
+        // Warm the cache off the EDT so the hint below can consult it without touching PasswordSafe.
+        CredentialsStore.warmUp(CodeGptApiKey)
         addContent(createContent(onAction))
     }
 
@@ -48,7 +49,7 @@ class ChatToolWindowLandingPanel(onAction: (LandingPanelAction, Point) -> Unit) 
 
     private fun apiKeyPanel(): JPanel? {
         val provider = ModelSettings.getInstance().getServiceForFeature(FeatureType.CHAT)
-        if (provider != ServiceType.PROXYAI || CredentialsStore.isCredentialSet(CodeGptApiKey)) {
+        if (provider != ServiceType.PROXYAI || CredentialsStore.getCachedCredential(CodeGptApiKey) != null) {
             return null
         }
 

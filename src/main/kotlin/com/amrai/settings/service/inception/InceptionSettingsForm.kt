@@ -39,7 +39,8 @@ class InceptionSettingsForm {
     fun loadApiKey() {
         coroutineScope.launch {
             val apiKey = loadCredential(InceptionApiKey)
-            runInEdt { setApiKey(apiKey) }
+            // The user may have started typing while PasswordSafe was being read; don't clobber their input.
+            runInEdt { if (apiKeyField.password.isEmpty()) setApiKey(apiKey) }
         }
     }
 

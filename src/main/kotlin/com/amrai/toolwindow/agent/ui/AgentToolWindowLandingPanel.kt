@@ -77,6 +77,8 @@ class AgentToolWindowLandingPanel(private val project: Project) : BorderLayoutPa
 
     init {
         isOpaque = false
+        // Warm the cache off the EDT so the hint below can consult it without touching PasswordSafe.
+        CredentialsStore.warmUp(CodeGptApiKey)
         historyListPanel.onOpen = { thread -> openCheckpointThread(thread) }
         historyListPanel.onLoadPage = { query, offset, limit, onResult ->
             loadHistoryPage(query, offset, limit, onResult)
@@ -115,7 +117,7 @@ class AgentToolWindowLandingPanel(private val project: Project) : BorderLayoutPa
 
     private fun apiKeyPanel(): ResponseMessagePanel? {
         val provider = ModelSettings.getInstance().getServiceForFeature(FeatureType.AGENT)
-        if (provider != ServiceType.PROXYAI || CredentialsStore.isCredentialSet(CodeGptApiKey)) {
+        if (provider != ServiceType.PROXYAI || CredentialsStore.getCachedCredential(CodeGptApiKey) != null) {
             return null
         }
 

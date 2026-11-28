@@ -5,10 +5,7 @@ import com.intellij.credentialStore.generateServiceName
 import com.intellij.ide.passwordSafe.PasswordSafe
 import com.intellij.openapi.application.ApplicationManager
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
-import kotlinx.coroutines.future.future
 import kotlinx.coroutines.withContext
-import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 
 object CredentialsStore {
@@ -16,12 +13,14 @@ object CredentialsStore {
     private val credentialsMap = ConcurrentHashMap<String, String>()
 
     /**
-     * Synchronous read that never blocks the calling thread on a cold [PasswordSafe] lookup:
-     * only the already warmed cache is consulted. Use [loadCredential] (or preload via [warmUp])
-     * when the value may not be cached yet and the call happens off a background thread.
+     * Synchronous read. Returns the value from the in-memory cache when it is already warmed;
+     * otherwise falls back to reading [PasswordSafe] (blocking the calling thread), keeping the
+     * historical behaviour for background/network callers. Never call this from the EDT for a cold
+     * key: use [getCachedCredential] + [loadCredential] (or [warmUp]) in UI code instead.
      */
     @JvmStatic
-    fun getCredential(keyModel: CredentialKey): String? = getCachedCredential(keyModel)
+    fun getCredential(keyModel: CredentialKey): String? =
+        credentialsMap[keyModel.value]?.takeIf { it.isNotEmpty() } ?: getOrLoadCredential(keyModel)
 
     /**
      * Loads the credential, reading from [PasswordSafe] on [Dispatchers.IO] if it isn't cached yet.
@@ -30,14 +29,6 @@ object CredentialsStore {
     suspend fun loadCredential(keyModel: CredentialKey): String? = withContext(Dispatchers.IO) {
         getOrLoadCredential(keyModel)
     }
-
-    /**
-     * Java-friendly counterpart of [loadCredential] returning a [Future] so that Swing forms can
-     * bridge it with `FutureCallback.nonBlockingGetUIThread`.
-     */
-    @JvmStatic
-    fun loadCredentialAsync(keyModel: CredentialKey): CompletableFuture<String?> =
-        GlobalScope.future(Dispatchers.IO) { loadCredential(keyModel) }
 
     /**
      * Returns the credential only if it is already present in the in-memory cache. Never touches
@@ -79,7 +70,7 @@ object CredentialsStore {
         }
     }
 
-    fun isCredentialSet(keyModel: CredentialKey): Boolean = !getCachedCredential(keyModel).isNullOrEmpty()
+    fun isCredentialSet(keyModel: CredentialKey): Boolean = !getCredential(keyModel).isNullOrEmpty()
 
     sealed class CredentialKey {
         abstract val value: String

@@ -35,15 +35,29 @@ class GoogleSettingsForm {
     fun getApiKey(): String? = String(apiKeyField.password).ifEmpty { null }
 
     fun resetForm() {
-        apiKeyField.text = getCachedCredential(GoogleApiKey)
+        val cached = getCachedCredential(GoogleApiKey)
+        apiKeyField.text = cached
+        if (cached == null) loadApiKey()
     }
 
-    fun isModified(): Boolean = getApiKey() != getCachedCredential(GoogleApiKey)
+    fun isModified(): Boolean {
+        val current = getApiKey()
+        val cached = getCachedCredential(GoogleApiKey)
+        return when {
+            // Nothing stored yet: let the user enter a key, but don't lose it before the load completes.
+            cached == null -> current != null
+            // Stored key exists but the field is still empty: most likely the async load hasn't
+            // finished yet, so treat the form as unchanged instead of overwriting the key on apply.
+            current == null -> false
+            else -> current != cached
+        }
+    }
 
     private fun loadApiKey() {
         coroutineScope.launch {
             val apiKey = loadCredential(GoogleApiKey)
-            runInEdt { apiKeyField.text = apiKey }
+            // The user may have started typing while PasswordSafe was being read; don't clobber their input.
+            runInEdt { if (apiKeyField.password.isEmpty()) apiKeyField.text = apiKey }
         }
     }
 

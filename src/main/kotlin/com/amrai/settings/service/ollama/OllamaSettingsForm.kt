@@ -94,9 +94,13 @@ class OllamaSettingsForm {
     private fun loadApiKey() {
         coroutineScope.launch {
             val apiKey = loadCredential(OllamaApikey)
-            runInEdt { apiKeyField.text = apiKey }
+            // The user may have started typing while PasswordSafe was being read; don't clobber their input.
+            runInEdt { if (apiKeyField.password.isEmpty()) apiKeyField.text = apiKey }
         }
     }
+
+    private fun isApiKeyPendingLoad(): Boolean =
+        apiKeyField.password.isEmpty() && getCachedCredential(OllamaApikey) != null
 
     fun dispose() = coroutineScope.dispose()
 
@@ -141,7 +145,9 @@ class OllamaSettingsForm {
             codeCompletionConfigurationForm.fimTemplate = fimTemplate
             codeCompletionConfigurationForm.fimOverride != fimOverride
         }
-        apiKeyField.text = getCachedCredential(OllamaApikey)
+        val cached = getCachedCredential(OllamaApikey)
+        apiKeyField.text = cached
+        if (cached == null) loadApiKey()
     }
 
     fun applyChanges() {
@@ -153,7 +159,10 @@ class OllamaSettingsForm {
             fimTemplate = codeCompletionConfigurationForm.fimTemplate ?: fimTemplate
             fimOverride = codeCompletionConfigurationForm.fimOverride == true
         }
-        setCredential(OllamaApikey, getApiKey())
+        // Do not write an empty value while the initial load is still in flight.
+        if (!isApiKeyPendingLoad()) {
+            setCredential(OllamaApikey, getApiKey())
+        }
     }
 
     fun isModified() = service<OllamaSettings>().state.run {
@@ -162,7 +171,17 @@ class OllamaSettingsForm {
                 || codeCompletionConfigurationForm.isCodeCompletionsEnabled != codeCompletionsEnabled
                 || codeCompletionConfigurationForm.fimTemplate != fimTemplate
                 || codeCompletionConfigurationForm.fimOverride != fimOverride
-                || getApiKey() != getCachedCredential(OllamaApikey)
+                || isApiKeyModified()
+    }
+
+    private fun isApiKeyModified(): Boolean {
+        val current = getApiKey()
+        val cached = getCachedCredential(OllamaApikey)
+        return when {
+            cached == null -> current != null
+            current == null -> false
+            else -> current != cached
+        }
     }
 
     private fun refreshModels(currentModels: Map<FeatureType, String?>) {
