@@ -803,6 +803,18 @@ class PromptTextField(
         }
     }
 
+    fun openGroupLookup() {
+        activeLookupGroup = null
+        searchState = SearchState()
+        showSuggestionsJob?.cancel()
+        searchManager.clearSearchResultsCache()
+        stopLookupSearchLoading()
+        clearVisibleLookupItems()
+        showSuggestionsJob = coroutineScope.launch {
+            showGroupLookup()
+        }
+    }
+
     private fun handleNoSearch() {
         if (searchState.isInSearchContext) {
             searchState = SearchState()

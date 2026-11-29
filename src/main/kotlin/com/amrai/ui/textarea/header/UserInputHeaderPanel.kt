@@ -5,7 +5,6 @@ import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.application.runInEdt
-import com.intellij.openapi.application.runUndoTransparentWriteAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.EditorKind
@@ -72,17 +71,8 @@ class UserInputHeaderPanel(
 
     private val defaultHeaderTagsPanel = CustomFlowPanel().apply {
         add(AddButton {
-            CoroutineScope(Dispatchers.Main + SupervisorJob()).launch {
-                promptTextField.requestFocus()
-
-                // TODO: Replace with promptTextField.showGroupLookup()
-                runUndoTransparentWriteAction {
-                    val caretOffset = promptTextField.editor?.caretModel?.offset
-                        ?: return@runUndoTransparentWriteAction
-                    promptTextField.document.insertString(caretOffset, "@")
-                    promptTextField.editor?.caretModel?.moveToOffset(caretOffset + 1)
-                }
-            }
+            promptTextField.requestFocus()
+            promptTextField.openGroupLookup()
         })
         add(emptyText)
     }
