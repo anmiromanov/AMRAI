@@ -35,6 +35,7 @@ import com.amrai.inlineedit.engine.ApplyContext
 import com.amrai.inlineedit.engine.InlineEditEngineImpl
 import com.amrai.psistructure.PsiStructureProvider
 import com.amrai.settings.service.FeatureType
+import com.amrai.toolwindow.chat.ChatContextSupport
 import com.amrai.toolwindow.chat.structure.data.PsiStructureRepository
 import com.amrai.toolwindow.chat.ui.ChatMessageResponseBody
 import com.amrai.toolwindow.chat.ui.textarea.TotalTokensPanel
@@ -771,20 +772,21 @@ class InlineEditInlay(private var editor: Editor) : Disposable {
     private fun collectSelectedReferencedFiles(): List<ReferencedFile> {
         val tags: Set<TagDetails> = tagManager.getTags()
         val currentPath = editor.virtualFile?.path
-        val selectedVfs = tags
+
+        val selectedFiles = tags
             .filter { it.selected }
-            .mapNotNull {
-                when (it) {
-                    is FileTagDetails -> it.virtualFile
-                    is EditorTagDetails -> it.virtualFile
-                    is FolderTagDetails -> it.folder // TODO
-                    else -> null
+            .flatMap { tag ->
+                when (tag) {
+                    is FileTagDetails -> listOf(tag.virtualFile)
+                    is EditorTagDetails -> listOf(tag.virtualFile)
+                    is FolderTagDetails -> ChatContextSupport.collectVisibleFiles(project, listOf(tag.folder))
+                    else -> emptyList()
                 }
             }
             .filter { vf -> vf.path != currentPath }
             .distinctBy { it.path }
 
-        return selectedVfs.mapNotNull { v ->
+        return selectedFiles.mapNotNull { v ->
             try {
                 ReferencedFile.from(v)
             } catch (_: Exception) {
