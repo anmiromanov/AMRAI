@@ -10,6 +10,7 @@ import com.amrai.Icons
 import com.amrai.agent.ToolName
 import com.amrai.agent.external.events.AcpBashPreviewArgs
 import com.amrai.agent.external.events.AcpSearchPreviewArgs
+import com.amrai.agent.external.events.AcpToolCallArgs
 import com.amrai.agent.tools.*
 import com.amrai.agent.tools.ide.*
 import com.amrai.diagnostics.DiagnosticsFilter
@@ -120,9 +121,9 @@ object ToolCallDescriptorFactory {
     private fun detectToolKind(toolName: ToolName?, args: Any, result: Any?): ToolKind {
         return when {
             toolName == ToolName.INTELLIJ_SEARCH || args is IntelliJSearchTool.Args || args is AcpSearchPreviewArgs -> ToolKind.SEARCH
-            toolName == ToolName.READ || args is ReadTool.Args -> ToolKind.READ
-            toolName == ToolName.WRITE || args is WriteTool.Args -> ToolKind.WRITE
-            toolName == ToolName.EDIT || args is EditTool.Args -> ToolKind.EDIT
+            toolName == ToolName.READ || args is ReadTool.Args || args is AcpToolCallArgs.Read -> ToolKind.READ
+            toolName == ToolName.WRITE || args is WriteTool.Args || args is AcpToolCallArgs.Write -> ToolKind.WRITE
+            toolName == ToolName.EDIT || args is EditTool.Args || args is AcpToolCallArgs.Edit -> ToolKind.EDIT
             toolName == ToolName.BASH || args is BashTool.Args || args is AcpBashPreviewArgs -> ToolKind.BASH
             toolName == ToolName.BASH_OUTPUT || args is BashOutputTool.Args -> ToolKind.BASH_OUTPUT
             toolName == ToolName.KILL_SHELL || args is KillShellTool.Args -> ToolKind.KILL_SHELL
@@ -332,8 +333,12 @@ object ToolCallDescriptorFactory {
         result: Any?,
         projectId: String?
     ): ToolCallDescriptor {
-        val readArgs = args as? ReadTool.Args
-        val fileName = extractBaseName(readArgs?.filePath ?: "")
+        val readArgs = extractReadArgs(args)
+        val filePath = readArgs?.filePath
+            ?: (result as? ReadTool.Result.Success)?.filePath
+            ?: (result as? ReadTool.Result.Error)?.filePath
+            ?: ""
+        val fileName = extractBaseName(filePath)
         val lineBadge = when (result) {
             is ReadTool.Result.Success -> Badge(
                 "${result.lineCount} lines",
@@ -349,11 +354,11 @@ object ToolCallDescriptorFactory {
             icon = AllIcons.FileTypes.Text,
             titlePrefix = "Read:",
             titleMain = "",
-            tooltip = "Read file: ${readArgs?.filePath ?: ""}",
+            tooltip = if (filePath.isNotBlank()) "Read file: $filePath" else "Read file",
             fileLink = FileLink(
-                path = readArgs?.filePath ?: "",
+                path = filePath,
                 displayName = fileName,
-                enabled = true
+                enabled = filePath.isNotBlank()
             ),
             secondaryBadges = listOfNotNull(lineBadge),
             args = args,
@@ -370,8 +375,12 @@ object ToolCallDescriptorFactory {
         projectId: String?,
         fileChangeSnapshot: FileChangeSnapshot?
     ): ToolCallDescriptor {
-        val writeArgs = args as? WriteTool.Args
-        val fileName = extractBaseName(writeArgs?.filePath ?: "")
+        val writeArgs = extractWriteArgs(args)
+        val filePath = writeArgs?.filePath
+            ?: (result as? WriteTool.Result.Success)?.filePath
+            ?: (result as? WriteTool.Result.Error)?.filePath
+            ?: ""
+        val fileName = extractBaseName(filePath)
 
         val badges = mutableListOf<Badge>()
         val actions = mutableListOf<ToolAction>()
@@ -407,7 +416,6 @@ object ToolCallDescriptorFactory {
                     }
                 }
 
-
                 is WriteTool.Result.Error -> {
                     badges.add(Badge("Error", JBColor.RED))
                 }
@@ -419,12 +427,12 @@ object ToolCallDescriptorFactory {
             icon = AllIcons.FileTypes.Text,
             titlePrefix = "Write:",
             titleMain = "",
-            tooltip = "Write file: ${writeArgs?.filePath ?: ""}",
+            tooltip = if (filePath.isNotBlank()) "Write file: $filePath" else "Write file",
             secondaryBadges = badges,
             fileLink = FileLink(
-                path = writeArgs?.filePath ?: "",
+                path = filePath,
                 displayName = fileName,
-                enabled = result != null
+                enabled = result != null && filePath.isNotBlank()
             ),
             actions = actions,
             args = args,
@@ -446,8 +454,12 @@ object ToolCallDescriptorFactory {
         projectId: String?,
         fileChangeSnapshot: FileChangeSnapshot?
     ): ToolCallDescriptor {
-        val editArgs = args as? EditTool.Args ?: throw IllegalArgumentException("Invalid args")
-        val displayName = extractBaseName(editArgs.filePath)
+        val editArgs = extractEditArgs(args)
+        val filePath = editArgs?.filePath
+            ?: (result as? EditTool.Result.Success)?.filePath
+            ?: (result as? EditTool.Result.Error)?.filePath
+            ?: ""
+        val displayName = extractBaseName(filePath)
         val badges = mutableListOf<Badge>()
         val actions = mutableListOf<ToolAction>()
         var diffPreview: ToolCallDiffPreview? = null
@@ -455,7 +467,7 @@ object ToolCallDescriptorFactory {
             is EditTool.Result.Success -> {
                 val (inserted, deleted, changed) = if (fileChangeSnapshot != null) {
                     lineDiffStats(fileChangeSnapshot.beforeText, fileChangeSnapshot.afterText)
-                } else {
+                } else if (editArgs != null) {
                     val oldLines = editArgs.oldString.split('\n').size
                     val newLines = editArgs.newString.split('\n').size
                     val changedPer = minOf(oldLines, newLines)
@@ -466,6 +478,8 @@ object ToolCallDescriptorFactory {
                         deletedPer * result.replacementsMade,
                         changedPer * result.replacementsMade
                     )
+                } else {
+                    Triple(0, 0, 0)
                 }
                 val texts = diffBadgeText(inserted, deleted, changed)
                 badges.addAll(getDiffBadges(texts))
@@ -475,10 +489,10 @@ object ToolCallDescriptorFactory {
                             DiffViewAction.showDiff(
                                 fileChangeSnapshot.beforeText,
                                 fileChangeSnapshot.afterText,
-                                "Changes in ${extractBaseName(editArgs.filePath)}",
+                                "Changes in $displayName",
                                 project
                             )
-                        } else {
+                        } else if (editArgs != null) {
                             try {
                                 val path = Path.of(editArgs.filePath)
                                 val after = Files.readString(path)
@@ -499,17 +513,19 @@ object ToolCallDescriptorFactory {
                                 DiffViewAction.showDiff(
                                     before,
                                     after,
-                                    "Changes in ${extractBaseName(editArgs.filePath)}",
+                                    "Changes in $displayName",
                                     project
                                 )
                             } catch (_: Exception) {
                                 DiffViewAction.showDiff(editArgs.filePath, project)
                             }
+                        } else if (filePath.isNotBlank()) {
+                            DiffViewAction.showDiff(filePath, project)
                         }
                     }
                 )
-                if (fileChangeSnapshot != null) {
-                    diffPreview = ToolCallDiffPreview(editArgs.filePath, fileChangeSnapshot)
+                if (fileChangeSnapshot != null && filePath.isNotBlank()) {
+                    diffPreview = ToolCallDiffPreview(filePath, fileChangeSnapshot)
                 }
             }
 
@@ -529,13 +545,13 @@ object ToolCallDescriptorFactory {
             icon = AllIcons.Actions.Edit,
             titlePrefix = "Edit:",
             titleMain = "",
-            subtitleText = editArgs.shortDescription.trim().takeIf { it.isNotEmpty() },
-            tooltip = "Edit file: ${editArgs.filePath}",
+            subtitleText = editArgs?.shortDescription?.trim()?.takeIf { it.isNotEmpty() },
+            tooltip = if (filePath.isNotBlank()) "Edit file: $filePath" else "Edit file",
             secondaryBadges = badges,
             fileLink = FileLink(
-                path = editArgs.filePath,
+                path = filePath,
                 displayName = displayName,
-                enabled = editArgs.filePath.isNotBlank(),
+                enabled = filePath.isNotBlank(),
                 line = firstLocation?.line,
                 column = firstLocation?.column
             ),
@@ -550,6 +566,85 @@ object ToolCallDescriptorFactory {
             },
             diffPreview = diffPreview
         )
+    }
+
+    private fun extractEditArgs(args: Any): EditTool.Args? {
+        return when (args) {
+            is EditTool.Args -> args
+            is AcpToolCallArgs.Edit -> args.value
+            is JsonObject -> {
+                val path = jsonObjectString(args, "file_path", "filePath", "path") ?: return null
+                val oldString = jsonObjectString(args, "old_string", "oldString") ?: ""
+                val newString = jsonObjectString(args, "new_string", "newString") ?: ""
+                val desc = jsonObjectString(args, "short_description", "shortDescription", "description") ?: ""
+                val replaceAll = (args["replace_all"] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull()
+                    ?: (args["replaceAll"] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull()
+                    ?: false
+                EditTool.Args(
+                    filePath = path,
+                    oldString = oldString,
+                    newString = newString,
+                    shortDescription = desc,
+                    replaceAll = replaceAll
+                )
+            }
+            is Map<*, *> -> {
+                val path = mapString(args, "file_path", "filePath", "path") ?: return null
+                val oldString = mapString(args, "old_string", "oldString") ?: ""
+                val newString = mapString(args, "new_string", "newString") ?: ""
+                val desc = mapString(args, "short_description", "shortDescription", "description") ?: ""
+                val replaceAll = (args["replace_all"] as? Boolean)
+                    ?: (args["replaceAll"] as? Boolean)
+                    ?: false
+                EditTool.Args(
+                    filePath = path,
+                    oldString = oldString,
+                    newString = newString,
+                    shortDescription = desc,
+                    replaceAll = replaceAll
+                )
+            }
+            else -> null
+        }
+    }
+
+    private fun extractWriteArgs(args: Any): WriteTool.Args? {
+        return when (args) {
+            is WriteTool.Args -> args
+            is AcpToolCallArgs.Write -> args.value
+            is JsonObject -> {
+                val path = jsonObjectString(args, "file_path", "filePath", "path")
+                val content = jsonObjectString(args, "content", "text") ?: ""
+                if (path != null) WriteTool.Args(filePath = path, content = content) else null
+            }
+            is Map<*, *> -> {
+                val path = mapString(args, "file_path", "filePath", "path")
+                val content = mapString(args, "content", "text") ?: ""
+                if (path != null) WriteTool.Args(filePath = path, content = content) else null
+            }
+            else -> null
+        }
+    }
+
+    private fun extractReadArgs(args: Any): ReadTool.Args? {
+        return when (args) {
+            is ReadTool.Args -> args
+            is AcpToolCallArgs.Read -> args.value
+            is JsonObject -> {
+                val path = jsonObjectString(args, "file_path", "filePath", "path") ?: return null
+                val offset = (args["offset"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
+                    ?: (args["line"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
+                val limit = (args["limit"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
+                ReadTool.Args(filePath = path, offset = offset, limit = limit)
+            }
+            is Map<*, *> -> {
+                val path = mapString(args, "file_path", "filePath", "path") ?: return null
+                val offset = (args["offset"] as? Number)?.toInt() ?: (args["line"] as? Number)?.toInt()
+                val limit = (args["limit"] as? Number)?.toInt()
+                ReadTool.Args(filePath = path, offset = offset, limit = limit)
+            }
+            else -> null
+        }
     }
 
     private fun getDiffBadges(texts: DiffBadgeText): List<Badge> {
