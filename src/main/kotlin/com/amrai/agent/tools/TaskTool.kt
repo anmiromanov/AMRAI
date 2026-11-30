@@ -2,6 +2,7 @@ package com.amrai.agent.tools
 
 import ai.koog.agents.core.agent.AIAgent
 import ai.koog.agents.core.agent.GraphAIAgent
+import ai.koog.agents.core.agent.exception.AIAgentMaxNumberOfIterationsReachedException
 import ai.koog.agents.core.feature.handler.tool.ToolCallCompletedContext
 import ai.koog.agents.core.feature.handler.tool.ToolCallStartingContext
 import ai.koog.agents.core.tools.ToolRegistry
@@ -17,6 +18,7 @@ import com.amrai.agent.external.ExternalAcpAgentService
 import com.amrai.conversations.Conversation
 import com.amrai.settings.ProxyAISettingsService
 import com.amrai.settings.ProxyAISubagent
+import com.amrai.settings.configuration.ConfigurationSettings
 import com.amrai.settings.agents.ResolvedSubagentRuntime
 import com.amrai.settings.agents.SubagentDefaults
 import com.amrai.settings.agents.SubagentRuntimeResolver
@@ -425,6 +427,15 @@ class TaskTool(
                 else ->
                     "Subagent '$subagentType' failed in the LLM client without an error message."
             }
+        }
+
+        val maxIterationsError =
+            causeChain.filterIsInstance<AIAgentMaxNumberOfIterationsReachedException>().firstOrNull()
+        if (maxIterationsError != null) {
+            val limit = runCatching { ConfigurationSettings.getState().maxAgentIterations }.getOrNull()
+            val limitStr = if (limit != null) " ($limit)" else ""
+            return "Subagent '$subagentType' reached the maximum iteration limit$limitStr. " +
+                    "You can increase this limit in Settings -> Tools -> AMRAI -> Configuration."
         }
 
         val rootCause = causeChain.lastOrNull() ?: error

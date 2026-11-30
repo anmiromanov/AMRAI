@@ -42,6 +42,8 @@ import com.amrai.agent.clients.CustomOpenAILLMClient
 import com.amrai.agent.clients.RetryingPromptExecutor
 import com.amrai.agent.credits.extractCreditsSnapshot
 import com.amrai.agent.tools.BashCommandConfirmationHandler
+import com.amrai.settings.configuration.AgentConfigurationDefaults
+import com.amrai.settings.configuration.ConfigurationSettings
 import com.amrai.settings.hooks.HookManager
 import com.amrai.settings.models.LLMClientFactory
 import com.amrai.settings.models.ModelSelection
@@ -57,7 +59,12 @@ import kotlin.time.Duration.Companion.seconds
 
 object AgentFactory {
 
-    private const val MAX_AGENT_ITERATIONS = 250
+    internal fun resolveMaxAgentIterations(): Int {
+        return runCatching {
+            ConfigurationSettings.getState().getNormalizedMaxAgentIterations()
+        }.getOrDefault(AgentConfigurationDefaults.DEFAULT_MAX_AGENT_ITERATIONS)
+    }
+
     private const val ANTHROPIC_MIN_THINKING_BUDGET = 512
     private const val ANTHROPIC_DEFAULT_THINKING_BUDGET = 2_048
 
@@ -168,7 +175,7 @@ object AgentFactory {
                     )
                 },
                 model = agentModel,
-                maxAgentIterations = MAX_AGENT_ITERATIONS,
+                maxAgentIterations = resolveMaxAgentIterations(),
                 serializer = koogJsonSerializer
             ),
             toolRegistry = registry,
@@ -357,7 +364,7 @@ object AgentFactory {
                     )
                 },
                 model = agentModel,
-                maxAgentIterations = MAX_AGENT_ITERATIONS,
+                maxAgentIterations = resolveMaxAgentIterations(),
                 serializer = koogJsonSerializer
             ),
             toolRegistry = createToolRegistry(
@@ -432,7 +439,7 @@ object AgentFactory {
                     )
                 },
                 model = agentModel,
-                maxAgentIterations = MAX_AGENT_ITERATIONS,
+                maxAgentIterations = resolveMaxAgentIterations(),
                 serializer = koogJsonSerializer
             ),
             toolRegistry = createToolRegistry(

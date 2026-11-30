@@ -1,5 +1,6 @@
 package com.amrai.toolwindow.agent
 
+import ai.koog.agents.core.agent.exception.AIAgentMaxNumberOfIterationsReachedException
 import ai.koog.agents.core.agent.exception.AIAgentStuckInTheNodeException
 import ai.koog.http.client.KoogHttpClientException
 import com.agentclientprotocol.model.PlanEntry
@@ -22,6 +23,7 @@ import com.amrai.agent.tools.*
 import com.amrai.agent.tools.ide.*
 import com.amrai.completions.ToolApprovalMode
 import com.amrai.settings.agents.SubagentRuntimeResolver
+import com.amrai.settings.configuration.ConfigurationSettings
 import com.amrai.settings.service.ServiceType
 import com.amrai.settings.service.codegpt.CodeGPTApiException
 import com.amrai.toolwindow.agent.ui.*
@@ -301,6 +303,15 @@ class AgentEventHandler(
         val causes = generateSequence(throwable) { it.cause }.take(10).toList()
         if (causes.any { it is AIAgentStuckInTheNodeException }) {
             return CodeGPTBundle.get("toolwindow.agent.error.executionFailed")
+        }
+        val maxIterationsEx = causes.filterIsInstance<AIAgentMaxNumberOfIterationsReachedException>().firstOrNull()
+        if (maxIterationsEx != null) {
+            val limit = runCatching { ConfigurationSettings.getState().maxAgentIterations }.getOrNull()
+            return if (limit != null) {
+                CodeGPTBundle.get("toolwindow.agent.error.maxIterationsReached", limit)
+            } else {
+                CodeGPTBundle.get("toolwindow.agent.error.maxIterationsReachedGeneric")
+            }
         }
 
         val message = causes.firstNotNullOfOrNull { cause ->

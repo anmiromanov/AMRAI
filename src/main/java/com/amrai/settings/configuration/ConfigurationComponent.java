@@ -10,9 +10,8 @@ import com.intellij.ui.components.JBTextField;
 import com.intellij.ui.components.fields.IntegerField;
 import com.intellij.util.ui.FormBuilder;
 import com.intellij.util.ui.JBUI;
-import com.intellij.util.ui.UI;
+import com.intellij.util.ui.components.BorderLayoutPanel;
 import com.amrai.CodeGPTBundle;
-import com.amrai.ui.UIUtil;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.event.DocumentEvent;
@@ -26,6 +25,7 @@ public class ConfigurationComponent {
   private final JBCheckBox methodNameGenerationCheckBox;
   private final JBCheckBox autoFormattingCheckBox;
   private final IntegerField maxTokensField;
+  private final IntegerField maxAgentIterationsField;
   private final JBTextField temperatureField;
   private final CodeCompletionConfigurationForm codeCompletionForm;
   private final ChatCompletionConfigurationForm chatCompletionForm;
@@ -60,6 +60,10 @@ public class ConfigurationComponent {
     maxTokensField = new IntegerField();
     maxTokensField.setColumns(12);
     maxTokensField.setValue(configuration.getMaxTokens());
+
+    maxAgentIterationsField = new IntegerField();
+    maxAgentIterationsField.setColumns(12);
+    maxAgentIterationsField.setValue(configuration.getMaxAgentIterations());
 
     checkForPluginUpdatesCheckBox = new JBCheckBox(
         CodeGPTBundle.get("configurationConfigurable.checkForPluginUpdates.label"),
@@ -112,6 +116,7 @@ public class ConfigurationComponent {
   public ConfigurationSettingsState getCurrentFormState() {
     var state = new ConfigurationSettingsState();
     state.setMaxTokens(maxTokensField.getValue());
+    state.setMaxAgentIterations(maxAgentIterationsField.getValue());
     state.setTemperature(Float.parseFloat(temperatureField.getText()));
     state.setCheckForPluginUpdates(checkForPluginUpdatesCheckBox.isSelected());
     state.setCheckForNewScreenshots(checkForNewScreenshotsCheckBox.isSelected());
@@ -131,6 +136,7 @@ public class ConfigurationComponent {
   public void resetForm() {
     var configuration = ConfigurationSettings.getState();
     maxTokensField.setValue(configuration.getMaxTokens());
+    maxAgentIterationsField.setValue(configuration.getMaxAgentIterations());
     temperatureField.setText(String.valueOf(configuration.getTemperature()));
     checkForPluginUpdatesCheckBox.setSelected(configuration.getCheckForPluginUpdates());
     checkForNewScreenshotsCheckBox.setSelected(configuration.getCheckForNewScreenshots());
@@ -148,14 +154,19 @@ public class ConfigurationComponent {
       String labelKey,
       String commentKey,
       JComponent component) {
+    var commentLabel = new JBLabel(CodeGPTBundle.get(commentKey));
+    commentLabel.setFont(JBUI.Fonts.smallFont());
+    commentLabel.setForeground(JBUI.CurrentTheme.ContextHelp.FOREGROUND);
+    commentLabel.setBorder(JBUI.Borders.emptyTop(2));
+
+    var panel = new BorderLayoutPanel();
+    panel.addToTop(component);
+    panel.addToCenter(commentLabel);
+
     formBuilder.addLabeledComponent(
         new JBLabel(CodeGPTBundle.get(labelKey))
             .withBorder(JBUI.Borders.emptyLeft(2)),
-        UI.PanelFactory.panel(component)
-            .resizeX(false)
-            .withComment(CodeGPTBundle.get(commentKey))
-            .withCommentHyperlinkListener(UIUtil::handleHyperlinkClicked)
-            .createPanel(),
+        panel,
         true
     );
   }
@@ -172,6 +183,11 @@ public class ConfigurationComponent {
         "configurationConfigurable.section.assistant.maxTokensField.label",
         "configurationConfigurable.section.assistant.maxTokensField.comment",
         maxTokensField);
+    addAssistantFormLabeledComponent(
+        formBuilder,
+        "configurationConfigurable.section.assistant.maxAgentIterationsField.label",
+        "configurationConfigurable.section.assistant.maxAgentIterationsField.comment",
+        maxAgentIterationsField);
 
     var form = formBuilder.getPanel();
     form.setBorder(JBUI.Borders.emptyLeft(16));
@@ -191,7 +207,7 @@ public class ConfigurationComponent {
                   CodeGPTBundle.get("validation.error.mustBeBetweenZeroAndOne"),
                   component);
             }
-          } catch (NumberFormatException e) {
+          } catch (NumberFormatException _) {
             return new ValidationInfo(
                 CodeGPTBundle.get("validation.error.mustBeNumber"),
                 component);

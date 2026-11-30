@@ -25,6 +25,7 @@ import com.amrai.agent.strategy.HistoryCompressionConfig
 import com.amrai.agent.strategy.SingleRunStrategyProvider
 import com.amrai.agent.strategy.buildHistoryTooBigPredicate
 import com.amrai.agent.tools.McpAgentToolMarker
+import com.amrai.settings.configuration.AgentConfigurationDefaults
 import com.amrai.settings.configuration.ConfigurationSettings
 import com.amrai.settings.hooks.HookEventType
 import com.amrai.settings.hooks.HookManager
@@ -52,7 +53,12 @@ data class ToolError(val message: String)
 object ProxyAIAgent {
 
     private const val INSTRUCTION_FILE_NAME = "PROXYAI.md"
-    private const val MAX_AGENT_ITERATIONS = 250
+
+    internal fun resolveMaxAgentIterations(): Int {
+        return runCatching {
+            ConfigurationSettings.getState().getNormalizedMaxAgentIterations()
+        }.getOrDefault(AgentConfigurationDefaults.DEFAULT_MAX_AGENT_ITERATIONS)
+    }
 
     private val logger = KotlinLogging.logger { }
 
@@ -134,7 +140,7 @@ object ProxyAIAgent {
                     }
                 },
                 model = agentModel,
-                maxAgentIterations = MAX_AGENT_ITERATIONS,
+                maxAgentIterations = resolveMaxAgentIterations(),
                 serializer = koogJsonSerializer
             ),
             toolRegistry = toolRegistry

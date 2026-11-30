@@ -22,11 +22,21 @@ class ConfigurationSettings :
     }
 }
 
+object AgentConfigurationDefaults {
+    const val DEFAULT_MAX_AGENT_ITERATIONS = 1000
+    const val MIN_MAX_AGENT_ITERATIONS = 10
+    const val MAX_MAX_AGENT_ITERATIONS = 10000
+
+    fun normalizeMaxAgentIterations(value: Int): Int =
+        value.coerceIn(MIN_MAX_AGENT_ITERATIONS, MAX_MAX_AGENT_ITERATIONS)
+}
+
 class ConfigurationSettingsState : BaseState() {
     var debugModeEnabled by property(false)
     var commitMessagePrompt by string(CoreActionsState.DEFAULT_GENERATE_COMMIT_MESSAGE_PROMPT)
     var maxTokens by property(8192)
     var temperature by property(0.1f) { max(0f, min(1f, it)) }
+    var maxAgentIterations by property(AgentConfigurationDefaults.DEFAULT_MAX_AGENT_ITERATIONS)
     var checkForPluginUpdates by property(true)
     var checkForNewScreenshots by property(false)
     var screenshotWatchPaths by list<String>()
@@ -46,6 +56,9 @@ class ConfigurationSettingsState : BaseState() {
             screenshotWatchPaths.addAll(ScreenshotPathDetector.getDefaultPaths())
         }
     }
+
+    fun getNormalizedMaxAgentIterations(): Int =
+        AgentConfigurationDefaults.normalizeMaxAgentIterations(maxAgentIterations)
 }
 
 class ChatCompletionSettingsState : BaseState() {
