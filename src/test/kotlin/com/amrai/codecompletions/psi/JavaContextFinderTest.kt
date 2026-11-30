@@ -50,14 +50,70 @@ class JavaContextFinderTest : BasePlatformTestCase() {
             (file as PsiJavaFile).classes[0].findMethodsByName("randomStrings", false)[0]
         val relevantElements = contextFinder.findRelevantElements(psiMethod, psiMethod)
         assertThat(relevantElements)
-            .hasSize(4)
+            .hasSize(5)
             .extracting("text")
-            .containsExactly(
+            .containsExactlyInAnyOrder(
                 "String",
                 "List<String>",
                 "int",
+                "IntStream.range(0, number).mapToObj(i -> Math.floor(100 * Math.random()) + \"\").toList()",
+                "String test"
+            )
+    }
+
+    fun testFindRelevantElementsForClassContainsClassFields() {
+        val file = myFixture.configureByText(
+            "Util.java",
+            getResourceContent("/codecompletions/psi/java.txt")
+        )
+        val psiClass = (file as PsiJavaFile).classes[0]
+        val relevantElements = contextFinder.findRelevantElements(psiClass, psiClass)
+        assertThat(relevantElements)
+            .extracting("text")
+            .contains("String test")
+    }
+
+    fun testFindRelevantElementsForClassDoesNotDescendIntoMethods() {
+        val file = myFixture.configureByText(
+            "Util.java",
+            getResourceContent("/codecompletions/psi/java.txt")
+        )
+        val psiClass = (file as PsiJavaFile).classes[0]
+        val relevantElements = contextFinder.findRelevantElements(psiClass, psiClass)
+        assertThat(relevantElements)
+            .extracting("text")
+            .doesNotContain(
                 "IntStream.range(0, number).mapToObj(i -> Math.floor(100 * Math.random()) + \"\").toList()"
             )
+    }
+
+    fun testFindRelevantElementsForClassIgnoresFieldsFromOtherFiles() {
+        myFixture.configureByText(
+            "Other.java",
+            """
+            package com.amrai.actions;
+
+            public class Other {
+              private int counter;
+            }
+            """.trimIndent()
+        )
+        val file = myFixture.configureByText(
+            "Util.java",
+            """
+            package com.amrai.actions;
+
+            public class Util extends Other {
+              private final String test;
+            }
+            """.trimIndent()
+        )
+        val psiClass = (file as PsiJavaFile).classes[0]
+        val relevantElements = contextFinder.findRelevantElements(psiClass, psiClass)
+        assertThat(relevantElements)
+            .extracting("text")
+            .contains("String test")
+            .doesNotContain("int counter")
     }
 
 }

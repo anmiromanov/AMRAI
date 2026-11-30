@@ -42,40 +42,58 @@ class JavaContextFinder : LanguageContextFinder {
         .distinctBy { it.text }.toSet()
 
     /**
-     * Finds relevant [PsiTypeElement]s and [PsiMethodCallExpression]s that are used inside of [psiElement].
+     * Finds relevant [PsiTypeElement]s, [PsiMethodCallExpression]s and [PsiField]s that are used inside of [psiElement].
      * If [psiElement] is a [PsiMethod] inside of a [PsiClass] it also adds all class and instance fields.
+     * If [psiElement] is a [PsiClass] it adds declarations of its fields located in the same file.
      */
     fun findRelevantElements(psiElement: PsiElement, rootElement: PsiElement): Set<PsiElement> {
         val resultSet = mutableSetOf<PsiElement>()
-        psiElement.accept(object : PsiRecursiveElementWalkingVisitor() {
-            override fun visitElement(element: PsiElement) {
-                when (element) {
-                    is PsiTypeElement, is PsiMethodCallExpression -> resultSet.add(element)
-                    is PsiMethod -> {
-                        if (rootElement is PsiClass) {
-                            // If the cursor was not inside a PsiMethod but inside a PsiClass, do not look into the method
-                            return
-                        }
-                        val enclosingContext = findEnclosingContext(element)
-                        if (enclosingContext is PsiClass) {
-                            // add class and instance fields of enclosing class
-                            // TODO: class fields declarations have to be present in the infillPrompt
-                            //  (same file as enclosingElement) as well
-                            resultSet.addAll(
-                                findRelevantElements(
-                                    (element.parent as PsiClass).allFields.toSet(),
-                                    rootElement
-                                )
-                            )
-                        }
-                        super.visitElement(element)
-                    }
-
-                    else -> super.visitElement(element)
-                }
-            }
-        })
+        psiElement.accept(RelevantElementsVisitor(resultSet, rootElement))
         return resultSet.distinctBy { it.text }.toImmutableSet()
+    }
+
+    private inner class RelevantElementsVisitor(
+        private val resultSet: MutableSet<PsiElement>,
+        private val rootElement: PsiElement
+    ) : PsiRecursiveElementWalkingVisitor() {
+        override fun visitElement(element: PsiElement) {
+            when (element) {
+                is PsiTypeElement, is PsiMethodCallExpression -> resultSet.add(element)
+                is PsiField -> {
+                    if (isSameFileAsRoot(element)) {
+                        resultSet.add(element)
+                    }
+                    super.visitElement(element)
+                }
+                is PsiClass -> {
+                    // add declarations of class fields that are located in the same file as the enclosing element
+                    resultSet.addAll(element.allFields.filter { isSameFileAsRoot(it) })
+                    super.visitElement(element)
+                }
+                is PsiMethod -> {
+                    if (rootElement is PsiClass) {
+                        // If the cursor was not inside a PsiMethod but inside a PsiClass, do not look into the method
+                        return
+                    }
+                    val enclosingContext = findEnclosingContext(element)
+                    if (enclosingContext is PsiClass) {
+                        // add class and instance fields of enclosing class, declarations are read from the same file
+                        resultSet.addAll(
+                            findRelevantElements(
+                                (element.parent as PsiClass).allFields.toSet(),
+                                rootElement
+                            )
+                        )
+                    }
+                    super.visitElement(element)
+                }
+
+                else -> super.visitElement(element)
+            }
+        }
+
+        private fun isSameFileAsRoot(element: PsiElement): Boolean =
+            element.containingFile == rootElement.containingFile
     }
 
     /**
