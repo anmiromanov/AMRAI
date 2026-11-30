@@ -37,6 +37,8 @@ import kotlin.math.absoluteValue
 
 object ToolCallDescriptorFactory {
 
+    private const val DEFAULT_TASK_LIST_LABEL = "Updated task list"
+
     private val logger = thisLogger()
 
     fun create(
@@ -110,11 +112,7 @@ object ToolCallDescriptorFactory {
             ToolKind.IDE_DEBUG_SESSION_CONTROL ->
                 IdeToolDescriptors.createDebugSessionControlDescriptor(args, result, projectId)
 
-            ToolKind.OTHER -> run {
-                return@run when (args) {
-                    else -> createOtherDescriptor(toolName, args, result, projectId)
-                }
-            }
+            ToolKind.OTHER -> createOtherDescriptor(toolName, args, result, projectId)
         }
     }
 
@@ -328,22 +326,30 @@ object ToolCallDescriptorFactory {
         showDialog(dialog, scrollPane, footer)
     }
 
+    private fun resolveFilePath(argPath: String?, resultPath: String?): String {
+        return argPath?.takeUnless { it.isBlank() }
+            ?: resultPath?.takeUnless { it.isBlank() }
+            ?: ""
+    }
+
+    private fun extractRawFilePath(args: Any): String? {
+        return when (args) {
+            is JsonObject -> jsonObjectString(args, "file_path", "filePath", "path")
+            is Map<*, *> -> mapString(args, "file_path", "filePath", "path")
+            else -> null
+        }
+    }
+
     private fun createReadDescriptor(
         args: Any,
         result: Any?,
         projectId: String?
     ): ToolCallDescriptor {
         val readArgs = extractReadArgs(args)
-        val argPath = readArgs?.filePath
-            ?: when (args) {
-                is JsonObject -> jsonObjectString(args, "file_path", "filePath", "path")
-                is Map<*, *> -> mapString(args, "file_path", "filePath", "path")
-                else -> null
-            }
-        val filePath = argPath?.trim()?.takeIf { it.isNotEmpty() }
-            ?: (result as? ReadTool.Result.Success)?.filePath?.trim()?.takeIf { it.isNotEmpty() }
-            ?: (result as? ReadTool.Result.Error)?.filePath?.trim()?.takeIf { it.isNotEmpty() }
-            ?: ""
+        val argPath = readArgs?.filePath ?: extractRawFilePath(args)
+        val resultPath = (result as? ReadTool.Result.Success)?.filePath
+            ?: (result as? ReadTool.Result.Error)?.filePath
+        val filePath = resolveFilePath(argPath, resultPath)
         val fileName = extractBaseName(filePath)
         val lineBadge = when (result) {
             is ReadTool.Result.Success -> Badge(
@@ -382,16 +388,10 @@ object ToolCallDescriptorFactory {
         fileChangeSnapshot: FileChangeSnapshot?
     ): ToolCallDescriptor {
         val writeArgs = extractWriteArgs(args)
-        val argPath = writeArgs?.filePath
-            ?: when (args) {
-                is JsonObject -> jsonObjectString(args, "file_path", "filePath", "path")
-                is Map<*, *> -> mapString(args, "file_path", "filePath", "path")
-                else -> null
-            }
-        val filePath = argPath?.trim()?.takeIf { it.isNotEmpty() }
-            ?: (result as? WriteTool.Result.Success)?.filePath?.trim()?.takeIf { it.isNotEmpty() }
-            ?: (result as? WriteTool.Result.Error)?.filePath?.trim()?.takeIf { it.isNotEmpty() }
-            ?: ""
+        val argPath = writeArgs?.filePath ?: extractRawFilePath(args)
+        val resultPath = (result as? WriteTool.Result.Success)?.filePath
+            ?: (result as? WriteTool.Result.Error)?.filePath
+        val filePath = resolveFilePath(argPath, resultPath)
         val fileName = extractBaseName(filePath)
 
         val badges = mutableListOf<Badge>()
@@ -477,80 +477,27 @@ object ToolCallDescriptorFactory {
         fileChangeSnapshot: FileChangeSnapshot?
     ): ToolCallDescriptor {
         val editArgs = extractEditArgs(args)
-        val argPath = editArgs?.filePath
-            ?: when (args) {
-                is JsonObject -> jsonObjectString(args, "file_path", "filePath", "path")
-                is Map<*, *> -> mapString(args, "file_path", "filePath", "path")
-                else -> null
-            }
-        val filePath = argPath?.trim()?.takeIf { it.isNotEmpty() }
-            ?: (result as? EditTool.Result.Success)?.filePath?.trim()?.takeIf { it.isNotEmpty() }
-            ?: (result as? EditTool.Result.Error)?.filePath?.trim()?.takeIf { it.isNotEmpty() }
-            ?: ""
+        val argPath = editArgs?.filePath ?: extractRawFilePath(args)
+        val resultPath = (result as? EditTool.Result.Success)?.filePath
+            ?: (result as? EditTool.Result.Error)?.filePath
+        val filePath = resolveFilePath(argPath, resultPath)
         val displayName = extractBaseName(filePath)
         val badges = mutableListOf<Badge>()
         val actions = mutableListOf<ToolAction>()
         var diffPreview: ToolCallDiffPreview? = null
         when (result) {
             is EditTool.Result.Success -> {
-                val (inserted, deleted, changed) = if (fileChangeSnapshot != null) {
-                    lineDiffStats(fileChangeSnapshot.beforeText, fileChangeSnapshot.afterText)
-                } else if (editArgs != null) {
-                    val oldLines = editArgs.oldString.split('\n').size
-                    val newLines = editArgs.newString.split('\n').size
-                    val changedPer = minOf(oldLines, newLines)
-                    val addedPer = (newLines - oldLines).coerceAtLeast(0)
-                    val deletedPer = (oldLines - newLines).coerceAtLeast(0)
-                    Triple(
-                        addedPer * result.replacementsMade,
-                        deletedPer * result.replacementsMade,
-                        changedPer * result.replacementsMade
-                    )
-                } else {
-                    Triple(0, 0, 0)
-                }
-                val texts = diffBadgeText(inserted, deleted, changed)
-                badges.addAll(getDiffBadges(texts))
+                val stats = computeEditDiffStats(fileChangeSnapshot, editArgs, result)
+                badges.addAll(getDiffBadges(diffBadgeText(stats.first, stats.second, stats.third)))
                 actions.add(
-                    ToolAction("View Diff", AllIcons.Actions.Diff) { _ ->
-                        if (fileChangeSnapshot != null) {
-                            DiffViewAction.showDiff(
-                                fileChangeSnapshot.beforeText,
-                                fileChangeSnapshot.afterText,
-                                "Changes in $displayName",
-                                project
-                            )
-                        } else if (editArgs != null) {
-                            try {
-                                val path = Path.of(editArgs.filePath)
-                                val after = Files.readString(path)
-                                val before = buildString {
-                                    append(after)
-                                }.let { cur ->
-                                    if (editArgs.replaceAll) {
-                                        cur.replace(editArgs.newString, editArgs.oldString)
-                                    } else {
-                                        replaceFirstNOccurrences(
-                                            cur,
-                                            editArgs.newString,
-                                            editArgs.oldString,
-                                            result.replacementsMade
-                                        )
-                                    }
-                                }
-                                DiffViewAction.showDiff(
-                                    before,
-                                    after,
-                                    "Changes in $displayName",
-                                    project
-                                )
-                            } catch (_: Exception) {
-                                DiffViewAction.showDiff(editArgs.filePath, project)
-                            }
-                        } else if (filePath.isNotBlank()) {
-                            DiffViewAction.showDiff(filePath, project)
-                        }
-                    }
+                    createEditDiffAction(
+                        project,
+                        fileChangeSnapshot,
+                        editArgs,
+                        result,
+                        filePath,
+                        displayName
+                    )
                 )
                 if (fileChangeSnapshot != null && filePath.isNotBlank()) {
                     diffPreview = ToolCallDiffPreview(filePath, fileChangeSnapshot)
@@ -596,6 +543,80 @@ object ToolCallDescriptorFactory {
         )
     }
 
+    private fun computeEditDiffStats(
+        fileChangeSnapshot: FileChangeSnapshot?,
+        editArgs: EditTool.Args?,
+        result: EditTool.Result.Success
+    ): Triple<Int, Int, Int> {
+        if (fileChangeSnapshot != null) {
+            return lineDiffStats(fileChangeSnapshot.beforeText, fileChangeSnapshot.afterText)
+        }
+        if (editArgs == null) {
+            return Triple(0, 0, 0)
+        }
+        val oldLines = editArgs.oldString.split('\n').size
+        val newLines = editArgs.newString.split('\n').size
+        val changedPer = minOf(oldLines, newLines)
+        val addedPer = (newLines - oldLines).coerceAtLeast(0)
+        val deletedPer = (oldLines - newLines).coerceAtLeast(0)
+        return Triple(
+            addedPer * result.replacementsMade,
+            deletedPer * result.replacementsMade,
+            changedPer * result.replacementsMade
+        )
+    }
+
+    private fun createEditDiffAction(
+        project: Project,
+        fileChangeSnapshot: FileChangeSnapshot?,
+        editArgs: EditTool.Args?,
+        result: EditTool.Result.Success,
+        filePath: String,
+        displayName: String
+    ): ToolAction {
+        return ToolAction("View Diff", AllIcons.Actions.Diff) { _ ->
+            when {
+                fileChangeSnapshot != null -> {
+                    DiffViewAction.showDiff(
+                        fileChangeSnapshot.beforeText,
+                        fileChangeSnapshot.afterText,
+                        "Changes in $displayName",
+                        project
+                    )
+                }
+
+                editArgs != null -> {
+                    try {
+                        val path = Path.of(editArgs.filePath)
+                        val after = Files.readString(path)
+                        val before = if (editArgs.replaceAll) {
+                            after.replace(editArgs.newString, editArgs.oldString)
+                        } else {
+                            replaceFirstNOccurrences(
+                                after,
+                                editArgs.newString,
+                                editArgs.oldString,
+                                result.replacementsMade
+                            )
+                        }
+                        DiffViewAction.showDiff(
+                            before,
+                            after,
+                            "Changes in $displayName",
+                            project
+                        )
+                    } catch (_: Exception) {
+                        DiffViewAction.showDiff(editArgs.filePath, project)
+                    }
+                }
+
+                filePath.isNotBlank() -> {
+                    DiffViewAction.showDiff(filePath, project)
+                }
+            }
+        }
+    }
+
     private fun extractEditArgs(args: Any): EditTool.Args? {
         return when (args) {
             is EditTool.Args -> args
@@ -605,7 +626,7 @@ object ToolCallDescriptorFactory {
                 val oldString = jsonObjectString(args, "old_string", "oldString")
                 val newString = jsonObjectString(args, "new_string", "newString")
                 val desc = jsonObjectString(args, "short_description", "shortDescription", "description")
-                val replaceAll = jsonObjectBoolean(args, "replace_all", "replaceAll") ?: false
+                val replaceAll = jsonObjectReplaceAll(args) ?: false
                 if (oldString == null && newString == null && desc == null) return null
                 EditTool.Args(
                     filePath = path,
@@ -620,7 +641,7 @@ object ToolCallDescriptorFactory {
                 val oldString = mapString(args, "old_string", "oldString")
                 val newString = mapString(args, "new_string", "newString")
                 val desc = mapString(args, "short_description", "shortDescription", "description")
-                val replaceAll = mapBoolean(args, "replace_all", "replaceAll") ?: false
+                val replaceAll = mapReplaceAll(args) ?: false
                 if (oldString == null && newString == null && desc == null) return null
                 EditTool.Args(
                     filePath = path,
@@ -640,12 +661,14 @@ object ToolCallDescriptorFactory {
             is AcpToolCallArgs.Write -> args.value
             is JsonObject -> {
                 val path = jsonObjectString(args, "file_path", "filePath", "path") ?: return null
-                val content = jsonObjectString(args, "content", "text") ?: return null
+                if (!jsonObjectHasKey(args, "content", "text")) return null
+                val content = jsonObjectString(args, "content", "text").orEmpty()
                 WriteTool.Args(filePath = path, content = content)
             }
             is Map<*, *> -> {
                 val path = mapString(args, "file_path", "filePath", "path") ?: return null
-                val content = mapString(args, "content", "text") ?: return null
+                if (!mapHasKey(args, "content", "text")) return null
+                val content = mapString(args, "content", "text").orEmpty()
                 WriteTool.Args(filePath = path, content = content)
             }
             else -> null
@@ -834,27 +857,15 @@ object ToolCallDescriptorFactory {
         return when (args) {
             is WebSearchTool.Args -> args.query
             is WebFetchTool.Args -> args.url
-            is JsonObject -> jsonObjectString(
-                args,
-                "url",
-                "uri",
-                "href",
-                "link",
-                "query",
-                "q"
-            ) ?: extractFirstUrl(args.toString()) ?: "Unknown"
+            is String -> extractFirstUrl(args) ?: args.ifBlank { "Unknown" }
+            is JsonObject -> jsonObjectString(args, "url", "uri", "href", "link", "query", "q")
+                ?: extractFirstUrl(args.toString())
+                ?: "Unknown"
 
-            is Map<*, *> -> mapString(
-                args,
-                "url",
-                "uri",
-                "href",
-                "link",
-                "query",
-                "q"
-            ) ?: extractFirstUrl(args.toString()) ?: "Unknown"
+            is Map<*, *> -> mapString(args, "url", "uri", "href", "link", "query", "q")
+                ?: extractFirstUrl(args.toString())
+                ?: "Unknown"
 
-            is String -> extractFirstUrl(args) ?: args.takeIf { it.isNotBlank() } ?: "Unknown"
             else -> (result as? WebFetchTool.Result)?.url ?: "Unknown"
         }
     }
@@ -907,32 +918,38 @@ object ToolCallDescriptorFactory {
         }
     }
 
-    private fun jsonObjectBoolean(obj: JsonObject, vararg keys: String): Boolean? {
-        return keys.firstNotNullOfOrNull { key ->
-            (obj[key] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull()
-        } ?: (obj["action"] as? JsonObject)?.let { action ->
-            keys.firstNotNullOfOrNull { key ->
-                (action[key] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull()
-            }
-        }
+    private fun jsonObjectReplaceAll(obj: JsonObject): Boolean? {
+        val direct = (obj["replace_all"] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull()
+            ?: (obj["replaceAll"] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull()
+        if (direct != null) return direct
+        val action = obj["action"] as? JsonObject ?: return null
+        return (action["replace_all"] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull()
+            ?: (action["replaceAll"] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull()
     }
 
-    private fun mapBoolean(map: Map<*, *>, vararg keys: String): Boolean? {
-        return keys.firstNotNullOfOrNull { key ->
-            when (val value = map[key]) {
-                is Boolean -> value
-                is String -> value.toBooleanStrictOrNull()
-                else -> null
-            }
-        } ?: (map["action"] as? Map<*, *>)?.let { action ->
-            keys.firstNotNullOfOrNull { key ->
-                when (val value = action[key]) {
-                    is Boolean -> value
-                    is String -> value.toBooleanStrictOrNull()
-                    else -> null
-                }
-            }
-        }
+    private fun mapReplaceAll(map: Map<*, *>): Boolean? {
+        val direct = parseBoolean(map["replace_all"]) ?: parseBoolean(map["replaceAll"])
+        if (direct != null) return direct
+        val action = map["action"] as? Map<*, *> ?: return null
+        return parseBoolean(action["replace_all"]) ?: parseBoolean(action["replaceAll"])
+    }
+
+    private fun parseBoolean(value: Any?): Boolean? = when (value) {
+        is Boolean -> value
+        is String -> value.toBooleanStrictOrNull()
+        else -> null
+    }
+
+    private fun jsonObjectHasKey(obj: JsonObject, vararg keys: String): Boolean {
+        return keys.any { it in obj } || (obj["action"] as? JsonObject)?.let { action ->
+            keys.any { it in action }
+        } == true
+    }
+
+    private fun mapHasKey(map: Map<*, *>, vararg keys: String): Boolean {
+        return keys.any { it in map } || (map["action"] as? Map<*, *>)?.let { action ->
+            keys.any { it in action }
+        } == true
     }
 
     private fun createTaskDescriptor(
@@ -997,8 +1014,8 @@ object ToolCallDescriptorFactory {
     ): ToolCallDescriptor {
         val description = when (args) {
             is TodoWriteTool.Args -> todoWriteLabel(args)
-            is JsonObject -> extractTodoWriteLabel(args) ?: "Updated task list"
-            else -> "Updated task list"
+            is JsonObject -> extractTodoWriteLabel(args) ?: DEFAULT_TASK_LIST_LABEL
+            else -> DEFAULT_TASK_LIST_LABEL
         }
         val summary = when (args) {
             is TodoWriteTool.Args -> todoWriteSummary(args)
@@ -1088,8 +1105,8 @@ object ToolCallDescriptorFactory {
         if (completed != null && completed.content.isNotBlank()) {
             return "Marked task done: ${completed.content}"
         }
-        if (args.title.isNotBlank()) return "Updated task list: ${args.title}"
-        return "Updated task list"
+        if (args.title.isNotBlank()) return "$DEFAULT_TASK_LIST_LABEL: ${args.title}"
+        return DEFAULT_TASK_LIST_LABEL
     }
 
     private fun extractTodoWriteLabel(args: JsonObject): String? {
@@ -1099,8 +1116,8 @@ object ToolCallDescriptorFactory {
         val inProgressLabel = inProgress?.stringValue("activeForm")?.trim().orEmpty()
         if (inProgressLabel.isNotBlank()) return inProgressLabel
         val title = args.stringValue("title")?.trim().orEmpty()
-        if (title.isNotBlank()) return "Updated task list: $title"
-        return "Updated task list"
+        if (title.isNotBlank()) return "$DEFAULT_TASK_LIST_LABEL: $title"
+        return DEFAULT_TASK_LIST_LABEL
     }
 
     private fun todoWriteSummary(args: TodoWriteTool.Args): String {
@@ -1176,7 +1193,8 @@ object ToolCallDescriptorFactory {
             result = result,
             projectId = projectId,
             detailText = (result as? ResolveLibraryIdTool.Result.Success)?.let {
-                "${it.libraries.size} candidate librar${if (it.libraries.size == 1) "y" else "ies"}"
+                val noun = if (it.libraries.size == 1) "library" else "libraries"
+                "${it.libraries.size} candidate $noun"
             },
             actions = if (result is ResolveLibraryIdTool.Result.Success) {
                 listOf(
