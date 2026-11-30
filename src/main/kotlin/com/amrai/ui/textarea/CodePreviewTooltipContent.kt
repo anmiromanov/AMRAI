@@ -31,6 +31,12 @@ class CodePreviewTooltipContent(
     private val fileType = service<FileTypeManager>().getFileTypeByFileName(fileName)
     private val editor: EditorEx
 
+    companion object {
+        private const val MIN_CONTENT_HEIGHT = 80
+        private const val POPUP_HEADER_HEIGHT = 56 // header + borders/insets of the popup around the editor
+        private const val PREFERRED_WIDTH = 400
+    }
+
     init {
         layout = BorderLayout()
         background = JBColor.background()
@@ -40,12 +46,10 @@ class CodePreviewTooltipContent(
 
         add(editor.component, BorderLayout.CENTER)
 
-        // TODO
-        val minHeight = 80
-        val contentHeight = calculateContentHeight(editor) + 56 // Popup header height?
-        val editorHeight = maxOf(minHeight, contentHeight)
+        val contentHeight = calculateContentHeight(editor) + POPUP_HEADER_HEIGHT
+        val editorHeight = maxOf(MIN_CONTENT_HEIGHT, contentHeight)
 
-        preferredSize = Dimension(400, editorHeight)
+        preferredSize = Dimension(PREFERRED_WIDTH, editorHeight)
     }
 
     fun getFocusableComponent(): JComponent {
