@@ -121,9 +121,9 @@ object ToolCallDescriptorFactory {
     private fun detectToolKind(toolName: ToolName?, args: Any, result: Any?): ToolKind {
         return when {
             toolName == ToolName.INTELLIJ_SEARCH || args is IntelliJSearchTool.Args || args is AcpSearchPreviewArgs -> ToolKind.SEARCH
-            toolName == ToolName.READ || args is ReadTool.Args || args is AcpToolCallArgs.Read -> ToolKind.READ
-            toolName == ToolName.WRITE || args is WriteTool.Args || args is AcpToolCallArgs.Write -> ToolKind.WRITE
-            toolName == ToolName.EDIT || args is EditTool.Args || args is AcpToolCallArgs.Edit -> ToolKind.EDIT
+            toolName == ToolName.EDIT || args is EditTool.Args || args is AcpToolCallArgs.Edit || result is EditTool.Result || extractEditArgs(args) != null -> ToolKind.EDIT
+            toolName == ToolName.WRITE || args is WriteTool.Args || args is AcpToolCallArgs.Write || result is WriteTool.Result || extractWriteArgs(args) != null -> ToolKind.WRITE
+            toolName == ToolName.READ || args is ReadTool.Args || args is AcpToolCallArgs.Read || result is ReadTool.Result || extractReadArgs(args) != null -> ToolKind.READ
             toolName == ToolName.BASH || args is BashTool.Args || args is AcpBashPreviewArgs -> ToolKind.BASH
             toolName == ToolName.BASH_OUTPUT || args is BashOutputTool.Args -> ToolKind.BASH_OUTPUT
             toolName == ToolName.KILL_SHELL || args is KillShellTool.Args -> ToolKind.KILL_SHELL
@@ -334,9 +334,15 @@ object ToolCallDescriptorFactory {
         projectId: String?
     ): ToolCallDescriptor {
         val readArgs = extractReadArgs(args)
-        val filePath = readArgs?.filePath
-            ?: (result as? ReadTool.Result.Success)?.filePath
-            ?: (result as? ReadTool.Result.Error)?.filePath
+        val argPath = readArgs?.filePath
+            ?: when (args) {
+                is JsonObject -> jsonObjectString(args, "file_path", "filePath", "path")
+                is Map<*, *> -> mapString(args, "file_path", "filePath", "path")
+                else -> null
+            }
+        val filePath = argPath?.trim()?.takeIf { it.isNotEmpty() }
+            ?: (result as? ReadTool.Result.Success)?.filePath?.trim()?.takeIf { it.isNotEmpty() }
+            ?: (result as? ReadTool.Result.Error)?.filePath?.trim()?.takeIf { it.isNotEmpty() }
             ?: ""
         val fileName = extractBaseName(filePath)
         val lineBadge = when (result) {
@@ -376,9 +382,15 @@ object ToolCallDescriptorFactory {
         fileChangeSnapshot: FileChangeSnapshot?
     ): ToolCallDescriptor {
         val writeArgs = extractWriteArgs(args)
-        val filePath = writeArgs?.filePath
-            ?: (result as? WriteTool.Result.Success)?.filePath
-            ?: (result as? WriteTool.Result.Error)?.filePath
+        val argPath = writeArgs?.filePath
+            ?: when (args) {
+                is JsonObject -> jsonObjectString(args, "file_path", "filePath", "path")
+                is Map<*, *> -> mapString(args, "file_path", "filePath", "path")
+                else -> null
+            }
+        val filePath = argPath?.trim()?.takeIf { it.isNotEmpty() }
+            ?: (result as? WriteTool.Result.Success)?.filePath?.trim()?.takeIf { it.isNotEmpty() }
+            ?: (result as? WriteTool.Result.Error)?.filePath?.trim()?.takeIf { it.isNotEmpty() }
             ?: ""
         val fileName = extractBaseName(filePath)
 
@@ -386,7 +398,7 @@ object ToolCallDescriptorFactory {
         val actions = mutableListOf<ToolAction>()
         var diffPreview: ToolCallDiffPreview? = null
 
-        if (result is WriteTool.Result && writeArgs != null) {
+        if (result is WriteTool.Result) {
             when (result) {
                 is WriteTool.Result.Success -> {
                     badges.add(Badge("written", JBColor.GREEN))
@@ -396,7 +408,9 @@ object ToolCallDescriptorFactory {
                             fileChangeSnapshot.afterText
                         )
                         badges.addAll(getDiffBadges(diffBadgeText(inserted, deleted, changed)))
-                        diffPreview = ToolCallDiffPreview(writeArgs.filePath, fileChangeSnapshot)
+                        if (filePath.isNotBlank()) {
+                            diffPreview = ToolCallDiffPreview(filePath, fileChangeSnapshot)
+                        }
                         actions.add(
                             ToolAction("View Diff", AllIcons.Actions.Diff) {
                                 DiffViewAction.showDiff(
@@ -407,10 +421,10 @@ object ToolCallDescriptorFactory {
                                 )
                             }
                         )
-                    } else {
+                    } else if (filePath.isNotBlank()) {
                         actions.add(
                             ToolAction("Changes", AllIcons.Actions.Diff) {
-                                DiffViewAction.showDiff(writeArgs.filePath, project)
+                                DiffViewAction.showDiff(filePath, project)
                             }
                         )
                     }
@@ -439,7 +453,15 @@ object ToolCallDescriptorFactory {
             result = result,
             projectId = projectId,
             detailText = when (result) {
-                is WriteTool.Result.Success -> "${writeArgs?.content?.lines()?.size ?: 0} lines written"
+                is WriteTool.Result.Success -> {
+                    if (writeArgs != null && writeArgs.content.isNotEmpty()) {
+                        "${writeArgs.content.lines().size} lines written"
+                    } else if (result.bytesWritten > 0) {
+                        "${result.bytesWritten} bytes written"
+                    } else {
+                        "File written"
+                    }
+                }
                 is WriteTool.Result.Error -> "Write failed"
                 else -> null
             },
@@ -455,9 +477,15 @@ object ToolCallDescriptorFactory {
         fileChangeSnapshot: FileChangeSnapshot?
     ): ToolCallDescriptor {
         val editArgs = extractEditArgs(args)
-        val filePath = editArgs?.filePath
-            ?: (result as? EditTool.Result.Success)?.filePath
-            ?: (result as? EditTool.Result.Error)?.filePath
+        val argPath = editArgs?.filePath
+            ?: when (args) {
+                is JsonObject -> jsonObjectString(args, "file_path", "filePath", "path")
+                is Map<*, *> -> mapString(args, "file_path", "filePath", "path")
+                else -> null
+            }
+        val filePath = argPath?.trim()?.takeIf { it.isNotEmpty() }
+            ?: (result as? EditTool.Result.Success)?.filePath?.trim()?.takeIf { it.isNotEmpty() }
+            ?: (result as? EditTool.Result.Error)?.filePath?.trim()?.takeIf { it.isNotEmpty() }
             ?: ""
         val displayName = extractBaseName(filePath)
         val badges = mutableListOf<Badge>()
@@ -574,33 +602,31 @@ object ToolCallDescriptorFactory {
             is AcpToolCallArgs.Edit -> args.value
             is JsonObject -> {
                 val path = jsonObjectString(args, "file_path", "filePath", "path") ?: return null
-                val oldString = jsonObjectString(args, "old_string", "oldString") ?: ""
-                val newString = jsonObjectString(args, "new_string", "newString") ?: ""
-                val desc = jsonObjectString(args, "short_description", "shortDescription", "description") ?: ""
-                val replaceAll = (args["replace_all"] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull()
-                    ?: (args["replaceAll"] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull()
-                    ?: false
+                val oldString = jsonObjectString(args, "old_string", "oldString")
+                val newString = jsonObjectString(args, "new_string", "newString")
+                val desc = jsonObjectString(args, "short_description", "shortDescription", "description")
+                val replaceAll = jsonObjectBoolean(args, "replace_all", "replaceAll") ?: false
+                if (oldString == null && newString == null && desc == null) return null
                 EditTool.Args(
                     filePath = path,
-                    oldString = oldString,
-                    newString = newString,
-                    shortDescription = desc,
+                    oldString = oldString.orEmpty(),
+                    newString = newString.orEmpty(),
+                    shortDescription = desc.orEmpty(),
                     replaceAll = replaceAll
                 )
             }
             is Map<*, *> -> {
                 val path = mapString(args, "file_path", "filePath", "path") ?: return null
-                val oldString = mapString(args, "old_string", "oldString") ?: ""
-                val newString = mapString(args, "new_string", "newString") ?: ""
-                val desc = mapString(args, "short_description", "shortDescription", "description") ?: ""
-                val replaceAll = (args["replace_all"] as? Boolean)
-                    ?: (args["replaceAll"] as? Boolean)
-                    ?: false
+                val oldString = mapString(args, "old_string", "oldString")
+                val newString = mapString(args, "new_string", "newString")
+                val desc = mapString(args, "short_description", "shortDescription", "description")
+                val replaceAll = mapBoolean(args, "replace_all", "replaceAll") ?: false
+                if (oldString == null && newString == null && desc == null) return null
                 EditTool.Args(
                     filePath = path,
-                    oldString = oldString,
-                    newString = newString,
-                    shortDescription = desc,
+                    oldString = oldString.orEmpty(),
+                    newString = newString.orEmpty(),
+                    shortDescription = desc.orEmpty(),
                     replaceAll = replaceAll
                 )
             }
@@ -613,14 +639,14 @@ object ToolCallDescriptorFactory {
             is WriteTool.Args -> args
             is AcpToolCallArgs.Write -> args.value
             is JsonObject -> {
-                val path = jsonObjectString(args, "file_path", "filePath", "path")
-                val content = jsonObjectString(args, "content", "text") ?: ""
-                if (path != null) WriteTool.Args(filePath = path, content = content) else null
+                val path = jsonObjectString(args, "file_path", "filePath", "path") ?: return null
+                val content = jsonObjectString(args, "content", "text") ?: return null
+                WriteTool.Args(filePath = path, content = content)
             }
             is Map<*, *> -> {
-                val path = mapString(args, "file_path", "filePath", "path")
-                val content = mapString(args, "content", "text") ?: ""
-                if (path != null) WriteTool.Args(filePath = path, content = content) else null
+                val path = mapString(args, "file_path", "filePath", "path") ?: return null
+                val content = mapString(args, "content", "text") ?: return null
+                WriteTool.Args(filePath = path, content = content)
             }
             else -> null
         }
@@ -877,6 +903,34 @@ object ToolCallDescriptorFactory {
         } ?: (map["action"] as? Map<*, *>)?.let { action ->
             keys.firstNotNullOfOrNull { key ->
                 (action[key] as? String)?.takeIf { it.isNotBlank() }
+            }
+        }
+    }
+
+    private fun jsonObjectBoolean(obj: JsonObject, vararg keys: String): Boolean? {
+        return keys.firstNotNullOfOrNull { key ->
+            (obj[key] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull()
+        } ?: (obj["action"] as? JsonObject)?.let { action ->
+            keys.firstNotNullOfOrNull { key ->
+                (action[key] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull()
+            }
+        }
+    }
+
+    private fun mapBoolean(map: Map<*, *>, vararg keys: String): Boolean? {
+        return keys.firstNotNullOfOrNull { key ->
+            when (val value = map[key]) {
+                is Boolean -> value
+                is String -> value.toBooleanStrictOrNull()
+                else -> null
+            }
+        } ?: (map["action"] as? Map<*, *>)?.let { action ->
+            keys.firstNotNullOfOrNull { key ->
+                when (val value = action[key]) {
+                    is Boolean -> value
+                    is String -> value.toBooleanStrictOrNull()
+                    else -> null
+                }
             }
         }
     }
