@@ -116,4 +116,55 @@ class JavaContextFinderTest : BasePlatformTestCase() {
             .doesNotContain("int counter")
     }
 
+    fun testFindRelevantElementsForClassIgnoresNestedClassFields() {
+        val file = myFixture.configureByText(
+            "Outer.java",
+            """
+            package com.amrai.actions;
+
+            public class Outer {
+              private String outerField;
+
+              public static class Nested {
+                private int nestedField;
+              }
+            }
+            """.trimIndent()
+        )
+        val psiClass = (file as PsiJavaFile).classes[0]
+        val relevantElements = contextFinder.findRelevantElements(psiClass, psiClass)
+        assertThat(relevantElements)
+            .extracting("text")
+            .contains("String outerField")
+            .doesNotContain("int nestedField")
+    }
+
+    fun testFindContextForClassResolvesFieldTypeSourceElements() {
+        myFixture.configureByText(
+            "Dependency.java",
+            """
+            package com.amrai.actions;
+
+            public class Dependency {
+            }
+            """.trimIndent()
+        )
+        val file = myFixture.configureByText(
+            "Consumer.java",
+            """
+            package com.amrai.actions;
+
+            public class Consumer {
+              private Dependency dependency;
+            }
+            """.trimIndent()
+        )
+        val psiClass = (file as PsiJavaFile).classes[0]
+        val infillContext = contextFinder.findContext(psiClass)
+        assertThat(infillContext.contextElements)
+            .extracting("psiElement.containingFile.name")
+            .contains("Dependency.java")
+    }
+
 }
+

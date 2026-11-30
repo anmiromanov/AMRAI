@@ -62,12 +62,19 @@ class JavaContextFinder : LanguageContextFinder {
                 is PsiField -> {
                     if (isSameFileAsRoot(element)) {
                         resultSet.add(element)
+                        super.visitElement(element)
                     }
-                    super.visitElement(element)
                 }
                 is PsiClass -> {
-                    // add declarations of class fields that are located in the same file as the enclosing element
-                    resultSet.addAll(element.allFields.filter { isSameFileAsRoot(it) })
+                    if (element == rootElement) {
+                        // add declarations of class fields located in the same file as the enclosing element
+                        resultSet.addAll(
+                            findRelevantElements(
+                                element.allFields.filter { isSameFileAsRoot(it) },
+                                rootElement
+                            )
+                        )
+                    }
                     super.visitElement(element)
                 }
                 is PsiMethod -> {
@@ -80,7 +87,7 @@ class JavaContextFinder : LanguageContextFinder {
                         // add class and instance fields of enclosing class, declarations are read from the same file
                         resultSet.addAll(
                             findRelevantElements(
-                                (element.parent as PsiClass).allFields.toSet(),
+                                enclosingContext.allFields.filter { isSameFileAsRoot(it) },
                                 rootElement
                             )
                         )
@@ -101,19 +108,9 @@ class JavaContextFinder : LanguageContextFinder {
      */
     private fun findPsiTarget(psiElement: PsiElement): Set<PsiTarget> {
         return when (psiElement) {
-            is PsiTypeElement -> {
-                val type = psiElement.type
-                val clazz = PsiTypesUtil.getPsiClass(type) ?: return emptySet()
-                // Include generic types, e.g. String for List<String>
-                if (type is PsiClassReferenceType && type.parameters.isNotEmpty()) {
-                    return setOf(clazz).plus(
-                        type.parameters
-                            .filterIsInstance<PsiClassReferenceType>()
-                            .mapNotNull { it.resolve() }
-                    )
-                }
-                setOf(clazz)
-            }
+            is PsiField -> resolveTypeTargets(psiElement.type)
+
+            is PsiTypeElement -> resolveTypeTargets(psiElement.type)
 
             is PsiMethodCallExpression -> psiElement.resolveMethod()?.let { setOf(it) }
                 ?: emptySet()
@@ -125,6 +122,19 @@ class JavaContextFinder : LanguageContextFinder {
 
             else -> emptySet()
         }
+    }
+
+    private fun resolveTypeTargets(type: PsiType): Set<PsiTarget> {
+        val clazz = PsiTypesUtil.getPsiClass(type) ?: return emptySet()
+        // Include generic types, e.g. String for List<String>
+        if (type is PsiClassReferenceType && type.parameters.isNotEmpty()) {
+            return setOf(clazz).plus(
+                type.parameters
+                    .filterIsInstance<PsiClassReferenceType>()
+                    .mapNotNull { it.resolve() }
+            )
+        }
+        return setOf(clazz)
     }
 
     private fun findSourceElement(psiTarget: PsiTarget): PsiElement? {
