@@ -43,8 +43,18 @@ class PromptTextFieldLookupManager(
         onGroupSelected: (group: LookupGroupItem) -> Unit,
         onWebActionSelected: (WebActionItem) -> Unit,
         onCodeAnalyzeSelected: (CodeAnalyzeActionItem) -> Unit,
+        lookupPrefix: String = "",
     ): LookupImpl {
-        val lookup = createLookup(editor, lookupElements, "")
+        val lookup = createLookup(editor, emptyArray(), lookupPrefix)
+        val lookupItems = lookupElements.mapNotNull { it.getUserData(LookupItem.KEY) }
+        LookupUtil.addLookupItems(
+            lookup,
+            lookupItems.mapIndexed { index, item -> item to (lookupItems.size - index).toDouble() },
+            searchText = "",
+            searchTextProvider = null,
+            matcherPrefix = lookupPrefix
+        )
+        configureLookup(lookup, isCalculating = false)
         lookup.addLookupListener(object : LookupListener {
             private var pendingCleanup: LookupSelectionCleanup? = null
 

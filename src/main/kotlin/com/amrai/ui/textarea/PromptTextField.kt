@@ -230,7 +230,8 @@ class PromptTextField(
                     },
                     onCodeAnalyzeSelected = { codeAnalyzeAction ->
                         onLookupAdded(codeAnalyzeAction)
-                    }
+                    },
+                    lookupPrefix = getLookupPrefix(editor)
                 )
                 lookupMode = LookupDisplayMode.GROUPS
                 lookupSearchText = null
@@ -623,7 +624,12 @@ class PromptTextField(
         val caretOffset = event.offset + event.newLength
 
         when {
-            isAtSymbolTyped(event) -> handleAtSymbolTyped()
+            AtTrigger.isAtSymbolTyped(
+                text = text,
+                insertOffset = event.offset,
+                insertedText = event.newFragment.toString(),
+                caretOffset = caretOffset
+            ) -> handleAtSymbolTyped()
             else -> handleTextChange(text, caretOffset)
         }
     }
@@ -659,10 +665,6 @@ class PromptTextField(
             placeholdersToRemove.forEach { removePlaceholderHighlighter(it) }
             placeholders.removeAll(placeholdersToRemove.toSet())
         }
-    }
-
-    private fun isAtSymbolTyped(event: DocumentEvent): Boolean {
-        return PromptTextFieldConstants.AT_SYMBOL == event.newFragment.toString()
     }
 
     private fun handleAtSymbolTyped() {
@@ -1087,8 +1089,18 @@ class PromptTextField(
             !currentLookup.isLookupDisposed &&
             isCaretInsideAtLookupToken(currentLookup.editor)
         ) {
-            currentLookup.performGuardedChange {
+            // performGuardedChange suppresses hiding for the duration of the change, so a change it
+            // declines to follow (multi-character input extending past the token) would leave the
+            // lookup open and swallow this edit. Only route keystrokes through it while the change
+            // keeps the text inside the "@" token; otherwise type normally and let the lookup close.
+            val didChange = currentLookup.performGuardedChange {
                 documentChange()
+            }
+            if (!didChange || currentLookup.isLookupDisposed) {
+                return
+            }
+            if (!isCaretInsideAtLookupToken(currentLookup.editor)) {
+                currentLookup.hide()
             }
             return
         }
@@ -1125,7 +1137,8 @@ class PromptTextField(
                     lookupElements = lookupItems,
                     onGroupSelected = { group -> handleGroupSelected(group) },
                     onWebActionSelected = { webAction -> onLookupAdded(webAction) },
-                    onCodeAnalyzeSelected = { codeAnalyzeAction -> onLookupAdded(codeAnalyzeAction) }
+                    onCodeAnalyzeSelected = { codeAnalyzeAction -> onLookupAdded(codeAnalyzeAction) },
+                    lookupPrefix = getLookupPrefix(editor)
                 )
                 lookupMode = LookupDisplayMode.GROUPS
                 lookupSearchText = null
