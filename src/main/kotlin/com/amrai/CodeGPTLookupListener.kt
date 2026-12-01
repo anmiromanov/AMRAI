@@ -2,7 +2,9 @@ package com.amrai
 
 import com.intellij.codeInsight.inline.completion.InlineCompletion
 import com.intellij.codeInsight.inline.completion.InlineCompletionEvent
+import com.intellij.codeInsight.inline.completion.InlineCompletionProviderID
 import com.intellij.codeInsight.lookup.Lookup
+import com.intellij.openapi.util.UserDataHolderBase
 import com.intellij.codeInsight.lookup.LookupEvent
 import com.intellij.codeInsight.lookup.LookupListener
 import com.intellij.codeInsight.lookup.LookupManagerListener
@@ -41,7 +43,11 @@ class CodeGPTLookupListener : LookupManagerListener {
 
                     if (editor.document.getText(TextRange(offset, lineEndOffset)).isEmpty()) {
                         InlineCompletion.getHandlerOrNull(editor)?.invokeEvent(
-                            InlineCompletionEvent.DirectCall(editor, editor.caretModel.currentCaret)
+                            InlineCompletionEvent.ManualCall(
+                                editor,
+                                InlineCompletionProviderID("AMRAIInlineCompletionProvider"),
+                                UserDataHolderBase()
+                            )
                         )
                     } else {
                         coroutineScope.launch {
