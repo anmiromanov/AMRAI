@@ -43,6 +43,7 @@ import com.amrai.settings.service.FeatureType
 import com.amrai.ui.dnd.FileDragAndDrop
 import com.amrai.ui.textarea.header.tag.TagManager
 import com.amrai.ui.textarea.lookup.*
+import com.amrai.util.coroutines.CoroutineDispatchers
 import kotlinx.coroutines.*
 import java.awt.Cursor
 import java.awt.Dimension
@@ -81,9 +82,10 @@ class PromptTextField(
     document: Document = EditorFactory.getInstance().createDocument("").apply {
         IS_PROMPT_TEXT_FIELD_DOCUMENT.set(this, true)
     },
+    private val dispatchers: CoroutineDispatchers = CoroutineDispatchers(),
 ) : EditorTextField(document, project, FileTypes.PLAIN_TEXT, false, false), Disposable {
 
-    private val coroutineScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private val coroutineScope = CoroutineScope(dispatchers.edtDefault() + SupervisorJob())
     private val lookupManager = PromptTextFieldLookupManager(project, onLookupAdded)
     private val searchManager = SearchManager(project, tagManager, featureType)
 
@@ -154,10 +156,7 @@ class PromptTextField(
                     } catch (_: Exception) {
                         null
                     }
-                    if (!pasted.isNullOrEmpty()) {
-                        insertPlaceholderFor(pasted)
-                        return true
-                    }
+                    pasted?.takeIf { it.isNotEmpty() }?.let { insertPlaceholderFor(it) }
                     return true
                 }
                 return previousHandler?.importData(support) == true
@@ -175,7 +174,7 @@ class PromptTextField(
                     editor.document.replaceString(start, end, placeholder.content)
                     editor.caretModel.moveToOffset(start + placeholder.content.length)
                 }
-                editor.markupModel.removeHighlighter(placeholder.highlighter)
+                removePlaceholderHighlighter(placeholder)
                 placeholders.remove(placeholder)
             }
         }
@@ -200,8 +199,8 @@ class PromptTextField(
 
     fun clear() {
         runInEdt {
-            text = ""
             clearPlaceholders()
+            text = ""
         }
     }
 
@@ -217,7 +216,7 @@ class PromptTextField(
             .map { it.createLookupElement() }
             .toTypedArray()
 
-        withContext(Dispatchers.Main) {
+        withContext(dispatchers.edtDefault()) {
             editor?.let { editor ->
                 hideLookupIfShown()
                 lookup = lookupManager.showGroupLookup(
@@ -365,7 +364,7 @@ class PromptTextField(
             return
         }
 
-        withContext(Dispatchers.Main) {
+        withContext(dispatchers.edtDefault()) {
             showSuggestionLookup(suggestions, searchText)
         }
     }
@@ -393,21 +392,18 @@ class PromptTextField(
             )
 
             lookup?.addLookupListener(object : LookupListener {
-                override fun lookupCanceled(event: LookupEvent) {
-                    searchState = searchState.copy(isInGroupLookupContext = false)
-                    lookupMode = null
-                    lookupSearchText = null
-                    clearVisibleLookupItems()
-                }
+                override fun lookupCanceled(event: LookupEvent) = resetAfterSuggestionLookupClosed()
 
-                override fun itemSelected(event: LookupEvent) {
-                    searchState = searchState.copy(isInGroupLookupContext = false)
-                    lookupMode = null
-                    lookupSearchText = null
-                    clearVisibleLookupItems()
-                }
+                override fun itemSelected(event: LookupEvent) = resetAfterSuggestionLookupClosed()
             })
         }
+    }
+
+    private fun resetAfterSuggestionLookupClosed() {
+        searchState = searchState.copy(isInGroupLookupContext = false)
+        lookupMode = null
+        lookupSearchText = null
+        clearVisibleLookupItems()
     }
 
     override fun createEditor(): EditorEx {
@@ -499,14 +495,25 @@ class PromptTextField(
         )
         highlighter.isGreedyToLeft = false
         highlighter.isGreedyToRight = false
-        placeholders.add(PastePlaceholder(highlighter, label, content))
+        placeholders.add(PastePlaceholder(highlighter, label, content, editor.markupModel))
     }
 
     private data class PastePlaceholder(
         val highlighter: RangeHighlighter,
         val label: String,
-        var content: String
+        var content: String,
+        val markupModel: MarkupModel
     )
+
+    private fun removePlaceholderHighlighter(placeholder: PastePlaceholder) {
+        val highlighter = placeholder.highlighter
+        if (!highlighter.isValid) return
+        try {
+            placeholder.markupModel.removeHighlighter(highlighter)
+        } catch (t: Throwable) {
+            logger.debug("Failed to remove placeholder highlighter", t)
+        }
+    }
 
     private val placeholders: MutableList<PastePlaceholder> = mutableListOf()
 
@@ -546,8 +553,7 @@ class PromptTextField(
     }
 
     private fun clearPlaceholders() {
-        val ed = this.editor as? EditorEx ?: return
-        placeholders.forEach { ph -> ed.markupModel.removeHighlighter(ph.highlighter) }
+        placeholders.forEach { removePlaceholderHighlighter(it) }
         placeholders.clear()
     }
 
@@ -568,7 +574,7 @@ class PromptTextField(
                     document.deleteString(newStart, newEnd)
                     caret.moveToOffset(newStart)
                 }
-                intersecting.forEach { ph -> editor.markupModel.removeHighlighter(ph.highlighter) }
+                intersecting.forEach { removePlaceholderHighlighter(it) }
                 placeholders.removeAll(intersecting.toSet())
                 selectionModel.removeSelection()
                 return true
@@ -585,7 +591,7 @@ class PromptTextField(
             document.deleteString(start, end)
             caret.moveToOffset(start)
         }
-        editor.markupModel.removeHighlighter(placeholder.highlighter)
+        removePlaceholderHighlighter(placeholder)
         placeholders.remove(placeholder)
         return true
     }
@@ -625,7 +631,6 @@ class PromptTextField(
     private fun prunePlaceholders(event: DocumentEvent) {
         if (placeholders.isEmpty()) return
 
-        val editor = editor as? EditorEx ?: return
         val document = event.document
         val textLength = document.textLength
         val placeholdersToRemove = mutableListOf<PastePlaceholder>()
@@ -651,9 +656,7 @@ class PromptTextField(
             }
         }
         if (placeholdersToRemove.isNotEmpty()) {
-            placeholdersToRemove.forEach { placeholder ->
-                editor.markupModel.removeHighlighter(placeholder.highlighter)
-            }
+            placeholdersToRemove.forEach { removePlaceholderHighlighter(it) }
             placeholders.removeAll(placeholdersToRemove.toSet())
         }
     }
@@ -762,43 +765,45 @@ class PromptTextField(
     }
 
     private fun handleNonEmptySearch(searchText: String) {
-        if (!searchState.isInGroupLookupContext) {
-            if (!searchManager.matchesAnyDefaultGroup(searchText)) {
-                if (!searchState.isInSearchContext || searchState.lastSearchText != searchText) {
-                    searchState = searchState.copy(
-                        isInSearchContext = true,
-                        lastSearchText = searchText,
-                        isInGroupLookupContext = false
-                    )
+        if (searchState.isInGroupLookupContext || searchManager.matchesAnyDefaultGroup(searchText)) {
+            return
+        }
+        if (!searchState.isInSearchContext || searchState.lastSearchText != searchText) {
+            startGlobalSearch(searchText)
+        }
+    }
 
-                    showSuggestionsJob?.cancel()
-                    val loadingGeneration = beginLookupSearchLoading(
-                        LookupDisplayMode.GLOBAL_SEARCH,
-                        searchText
+    private fun startGlobalSearch(searchText: String) {
+        searchState = searchState.copy(
+            isInSearchContext = true,
+            lastSearchText = searchText,
+            isInGroupLookupContext = false
+        )
+
+        showSuggestionsJob?.cancel()
+        val loadingGeneration = beginLookupSearchLoading(
+            LookupDisplayMode.GLOBAL_SEARCH,
+            searchText
+        )
+        showSuggestionsJob = coroutineScope.launch {
+            try {
+                val optimisticResults = searchManager.getOptimisticSearchResults(searchText)
+                withContext(dispatchers.edtDefault()) {
+                    showGlobalSearchResults(
+                        optimisticResults,
+                        searchText,
+                        isCalculating = isLookupSearchLoadingVisible(loadingGeneration),
+                        generation = loadingGeneration,
+                        showEmptyStatus = false
                     )
-                    showSuggestionsJob = coroutineScope.launch {
-                        try {
-                            val optimisticResults =
-                                searchManager.getOptimisticSearchResults(searchText)
-                            withContext(Dispatchers.Main) {
-                                showGlobalSearchResults(
-                                    optimisticResults,
-                                    searchText,
-                                    isCalculating = isLookupSearchLoadingVisible(loadingGeneration),
-                                    generation = loadingGeneration,
-                                    showEmptyStatus = false
-                                )
-                            }
-                            updateLookupWithSearchResults(
-                                searchText,
-                                optimisticResults,
-                                loadingGeneration
-                            )
-                        } finally {
-                            finishLookupSearchLoading(loadingGeneration)
-                        }
-                    }
                 }
+                updateLookupWithSearchResults(
+                    searchText,
+                    optimisticResults,
+                    loadingGeneration
+                )
+            } finally {
+                finishLookupSearchLoading(loadingGeneration)
             }
         }
     }
@@ -1020,9 +1025,7 @@ class PromptTextField(
             .filterNot { it is LoadingLookupItem || it is StatusLookupItem }
             .take(ContextSuggestionSettings.maxLookupResults())
         if (reusableItems.isEmpty()) {
-            if (!lookupSearchLoading) {
-                clearVisibleLookupItems()
-            }
+            if (!lookupSearchLoading) clearVisibleLookupItems()
             return
         }
         lastVisibleLookupItems = reusableItems
@@ -1109,7 +1112,7 @@ class PromptTextField(
             .map { it.createLookupElement() }
             .toTypedArray()
 
-        withContext(Dispatchers.Main) {
+        withContext(dispatchers.edtDefault()) {
             editor?.let { editor ->
                 lookup?.let { existingLookup ->
                     if (existingLookup.isShown && !existingLookup.isLookupDisposed) {
@@ -1138,7 +1141,7 @@ class PromptTextField(
         val instantResults = searchManager.performInstantSearch(searchText)
         val initialResults =
             searchManager.mergeResults(optimisticResults, instantResults, searchText)
-        withContext(Dispatchers.Main) {
+        withContext(dispatchers.edtDefault()) {
             showGlobalSearchResults(
                 initialResults,
                 searchText,
@@ -1151,7 +1154,7 @@ class PromptTextField(
         delay(PromptTextFieldConstants.SEARCH_DELAY_MS.milliseconds)
         val fileResults = searchManager.performFileSearch(searchText)
         val earlyResults = searchManager.mergeResults(fileResults, initialResults, searchText)
-        withContext(Dispatchers.Main) {
+        withContext(dispatchers.edtDefault()) {
             showGlobalSearchResults(
                 earlyResults,
                 searchText,
@@ -1164,7 +1167,7 @@ class PromptTextField(
         val deferredHeavyResults = searchManager.performDeferredHeavySearch(searchText)
         val allResults =
             searchManager.mergeResults(earlyResults, deferredHeavyResults, searchText)
-        withContext(Dispatchers.Main) {
+        withContext(dispatchers.edtDefault()) {
             showGlobalSearchResults(
                 allResults,
                 searchText,
@@ -1192,7 +1195,7 @@ class PromptTextField(
             previousItems
         )
 
-        withContext(Dispatchers.Main) {
+        withContext(dispatchers.edtDefault()) {
             if (generation != null && generation != lookupSearchLoadingGeneration) {
                 return@withContext
             }
@@ -1331,21 +1334,15 @@ class PromptTextField(
         private fun installTypedHandler() {
             val typedAction = TypedAction.getInstance()
             val existing = typedAction.rawHandler
-            typedAction.setupRawHandler(object : TypedActionHandler {
-                override fun execute(
-                    editor: Editor,
-                    charTyped: Char,
-                    dataContext: DataContext
-                ) {
-                    val field = editor.document.getUserData(PROMPT_FIELD_KEY)
-                    if (field == null) {
-                        existing.execute(editor, charTyped, dataContext)
-                        return
-                    }
+            typedAction.setupRawHandler(TypedActionHandler { editor, charTyped, dataContext ->
+                val field = editor.document.getUserData(PROMPT_FIELD_KEY)
+                if (field == null) {
+                    existing.execute(editor, charTyped, dataContext)
+                    return@TypedActionHandler
+                }
 
-                    field.runGuardedLookupDocumentChange {
-                        existing.execute(editor, charTyped, dataContext)
-                    }
+                field.runGuardedLookupDocumentChange {
+                    existing.execute(editor, charTyped, dataContext)
                 }
             })
         }
@@ -1387,19 +1384,17 @@ class PromptTextField(
                         dataContext: DataContext
                     ) {
                         val field = editor.document.getUserData(PROMPT_FIELD_KEY)
-                        if (field != null) {
-                            val pasted = try {
-                                CopyPasteManager.getInstance()
-                                    .getContents(DataFlavor.stringFlavor) as? String
-                            } catch (_: Exception) {
-                                null
+                        val pasted = if (field != null) try {
+                            CopyPasteManager.getInstance()
+                                .getContents(DataFlavor.stringFlavor) as? String
+                        } catch (_: Exception) {
+                            null
+                        } else null
+                        if (!pasted.isNullOrEmpty()) {
+                            field!!.runGuardedLookupDocumentChange {
+                                field.insertPlaceholderFor(pasted)
                             }
-                            if (!pasted.isNullOrEmpty()) {
-                                field.runGuardedLookupDocumentChange {
-                                    field.insertPlaceholderFor(pasted)
-                                }
-                                return
-                            }
+                            return
                         }
 
                         existing.execute(editor, caret, dataContext)
