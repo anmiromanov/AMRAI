@@ -5,7 +5,7 @@ import ai.koog.http.client.KoogHttpClientException
 import ai.koog.prompt.dsl.ModerationResult
 import ai.koog.prompt.dsl.Prompt
 import ai.koog.prompt.executor.clients.LLMClient
-import ai.koog.prompt.executor.llms.SingleLLMPromptExecutor
+import ai.koog.prompt.executor.llms.MultiLLMPromptExecutor
 import ai.koog.prompt.executor.model.PromptExecutor
 import ai.koog.prompt.llm.LLModel
 import ai.koog.prompt.message.Message
@@ -45,7 +45,7 @@ class RetryingPromptExecutor(
             events: AgentEvents?
         ): PromptExecutor {
             return RetryingPromptExecutor(
-                delegate = SingleLLMPromptExecutor(client),
+                delegate = MultiLLMPromptExecutor(client),
                 retryPolicy = retryPolicy,
                 events = events
             )
@@ -159,7 +159,7 @@ class RetryingPromptExecutor(
                         currentAttempt++
                         continue
                     } else {
-                        throw IllegalStateException("Retry attempt overflow in streaming executor")
+                        error("Retry attempt overflow in streaming executor")
                     }
                 } catch (ce: CancellationException) {
                     throw ce
