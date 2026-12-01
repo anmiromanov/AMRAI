@@ -2,7 +2,7 @@ package com.amrai.util
 
 object StringUtil {
 
-    private val thinkBlockRegex = Regex("(?s)<think>.*?</think>\\s*")
+    private val thinkBlockRegex = Regex("(?is)<think>.*?(?:</think>|\\z)\\s*")
 
     fun String.stripThinkingBlocks(): String {
         if (this.isBlank()) return ""

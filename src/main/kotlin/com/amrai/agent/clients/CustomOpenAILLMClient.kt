@@ -21,8 +21,6 @@ import ai.koog.prompt.params.LLMParams
 import ai.koog.prompt.streaming.StreamFrame
 import ai.koog.prompt.streaming.buildStreamFrameFlow
 import ai.koog.prompt.streaming.requireEndFrame
-import com.fasterxml.jackson.core.type.TypeReference
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.amrai.agent.agentJson
 import com.amrai.codecompletions.InfillPromptTemplate
 import com.amrai.codecompletions.InfillRequest
@@ -31,21 +29,21 @@ import com.amrai.settings.service.custom.CustomServiceChatCompletionSettingsStat
 import com.amrai.settings.service.custom.CustomServiceCodeCompletionSettingsState
 import com.amrai.settings.service.custom.CustomServicePlaceholders
 import com.amrai.util.JsonMapper
+import com.fasterxml.jackson.core.type.TypeReference
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.intellij.openapi.diagnostic.Logger
 import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.plugins.*
 import io.ktor.client.plugins.api.*
 import io.ktor.client.plugins.sse.*
 import io.ktor.client.request.*
-import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.http.content.*
-import com.intellij.openapi.diagnostic.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.channelFlow
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -89,7 +87,7 @@ class CustomOpenAILLMClient(
             timeoutConfig: ConnectionTimeoutConfig = ConnectionTimeoutConfig()
         ): CustomOpenAILLMClient {
             val settings = createClientSettings(
-                url = state.url ?: throw IllegalStateException("Url not set"),
+                url = state.url,
                 timeoutConfig = timeoutConfig
             )
             val clientWithCustomHeaders = baseClient.config {
@@ -135,7 +133,7 @@ class CustomOpenAILLMClient(
             return CustomOpenAILLMClient(
                 apiKey = apiKey,
                 settings = createClientSettings(
-                    url = state.url ?: throw IllegalStateException("Url not set"),
+                    url = state.url,
                     timeoutConfig = timeoutConfig
                 ),
                 codeCompletionState = state,
@@ -144,10 +142,10 @@ class CustomOpenAILLMClient(
         }
 
         private fun createClientSettings(
-            url: String,
+            url: String?,
             timeoutConfig: ConnectionTimeoutConfig
         ): OpenAIClientSettings {
-            val uri = URI.create(url)
+            val uri = URI.create(url.orEmpty())
             val authority = uri.authority ?: uri.host
             val path = buildString {
                 append(uri.path)
@@ -319,7 +317,7 @@ class CustomOpenAILLMClient(
 
     override suspend fun getCodeCompletion(infillRequest: InfillRequest): String {
         val state = requireCodeCompletionState()
-        val url = requireNotNull(state.url)
+        val url = state.url.orEmpty()
         val payload = postCompletionJson(
             client = baseClient,
             url = url,
@@ -621,35 +619,31 @@ internal fun transformCustomOpenAIBodyValue(
                 }
         )
 
-        is Iterable<*> -> JsonArray(
-            value.map { item ->
-                transformCustomOpenAIBodyValue(
-                    key = null,
-                    value = item,
-                    streamRequest = streamRequest,
-                    messages = messages,
-                    credential = credential,
-                    json = json
-                )
-            }
-        )
-
-        is Array<*> -> JsonArray(
-            value.map { item ->
-                transformCustomOpenAIBodyValue(
-                    key = null,
-                    value = item,
-                    streamRequest = streamRequest,
-                    messages = messages,
-                    credential = credential,
-                    json = json
-                )
-            }
-        )
+        is Iterable<*> -> transformCollectionToJsonArray(value, streamRequest, messages, credential, json)
+        is Array<*> -> transformCollectionToJsonArray(value.asIterable(), streamRequest, messages, credential, json)
 
         else -> JsonPrimitive(value.toString())
     }
 }
+
+private fun transformCollectionToJsonArray(
+    elements: Iterable<*>,
+    streamRequest: Boolean,
+    messages: List<OpenAIMessage>,
+    credential: String,
+    json: Json
+): JsonArray = JsonArray(
+    elements.map { item ->
+        transformCustomOpenAIBodyValue(
+            key = null,
+            value = item,
+            streamRequest = streamRequest,
+            messages = messages,
+            credential = credential,
+            json = json
+        )
+    }
+)
 
 internal fun renderCustomOpenAIPrompt(messages: List<OpenAIMessage>, json: Json): String {
     return messages.joinToString(separator = "\n\n") { message ->
@@ -704,7 +698,6 @@ abstract class CustomOpenAIAdditionalPropertiesFlatteningSerializer(tSerializer:
 
     private val additionalPropertiesField = "additional_properties"
 
-    @OptIn(ExperimentalSerializationApi::class)
     private val knownProperties = tSerializer.descriptor.elementNames
 
     override fun transformSerialize(element: JsonElement): JsonElement {
@@ -752,7 +745,7 @@ internal fun sanitizeToolSchemaForDeepSeek(element: JsonElement): JsonElement {
             // Check if this object represents an `anyOf` pattern with null and a concrete type
             val anyOf = element["anyOf"] as? JsonArray
             if (anyOf != null && anyOf.size == 2) {
-                val nonNullTypeObj = anyOf.mapNotNull { it as? JsonObject }.firstOrNull {
+                val nonNullTypeObj = anyOf.filterIsInstance<JsonObject>().firstOrNull {
                     it["type"]?.let { t -> (t as? JsonPrimitive)?.content != "null" } == true
                 }
                 if (nonNullTypeObj != null) {
@@ -768,12 +761,16 @@ internal fun sanitizeToolSchemaForDeepSeek(element: JsonElement): JsonElement {
 
             buildJsonObject {
                 element.forEach { (key, value) ->
-                    when {
-                        key == "required" && value is JsonArray && value.isEmpty() -> {
+                    when (key) {
+                        "required" -> if (value is JsonArray && value.isEmpty()) {
                             // Omit empty required array
+                        } else {
+                            put(key, sanitizeToolSchemaForDeepSeek(value))
                         }
-                        key == "description" && value is JsonPrimitive && value.content.isBlank() -> {
+                        "description" -> if (value is JsonPrimitive && value.content.isBlank()) {
                             // Omit blank descriptions
+                        } else {
+                            put(key, sanitizeToolSchemaForDeepSeek(value))
                         }
                         else -> put(key, sanitizeToolSchemaForDeepSeek(value))
                     }
@@ -857,14 +854,14 @@ internal fun ensureToolCallTypes(body: String, json: Json, isDeepSeek: Boolean =
 
 /**
  * Normalizes the message history before it is serialized for an OpenAI-compatible
- * provider. Reasoning-only assistant turns (produced from `Message.Reasoning`) are merged
- * with the following assistant turn so the outgoing request never contains two consecutive
- * `assistant` roles, which DeepSeek and other strict providers reject with a 400. Empty
- * tool-call arguments are coerced to a valid `"{}"` JSON object.
+ * provider. Consecutive assistant, user, and system turns are merged so the outgoing request
+ * strictly alternates roles, avoiding 400 Bad Request errors on strict providers such as DeepSeek.
+ * Empty tool-call arguments are coerced to a valid `"{}"` JSON object.
  *
  * For DeepSeek endpoints/models:
  * - `deepseek-chat` (non-reasoner) rejects `reasoning_content` in assistant turns with 400 Bad Request.
- *   Only `deepseek-reasoner` allows `reasoning_content` to be passed back.
+ *   Reasoner models (such as `deepseek-reasoner`, `deepseek-r1`, `deepseek-v4-pro`) require reasoning_content
+ *   to be preserved when tool calls are passed back.
  * - Assistant messages with `tool_calls` require `content` to be present (e.g. empty string)
  *   to avoid 400 Bad Request on strict parsers.
  */
@@ -875,11 +872,23 @@ internal fun normalizeOpenAICompatibleMessages(
 ): List<OpenAIMessage> {
     val result = mutableListOf<OpenAIMessage>()
     for (message in messages) {
-        val previous = result.lastOrNull()
-        if (previous is OpenAIMessage.Assistant && message is OpenAIMessage.Assistant) {
-            result[result.lastIndex] = mergeAssistantMessages(previous, message)
-        } else {
-            result += normalizeAssistantMessage(message)
+        when (val previous = result.lastOrNull()) {
+            is OpenAIMessage.Assistant -> if (message is OpenAIMessage.Assistant) {
+                result[result.lastIndex] = mergeAssistantMessages(previous, message)
+            } else {
+                result += normalizeAssistantMessage(message)
+            }
+            is OpenAIMessage.User -> if (message is OpenAIMessage.User) {
+                result[result.lastIndex] = mergeUserMessages(previous, message)
+            } else {
+                result += normalizeAssistantMessage(message)
+            }
+            is OpenAIMessage.System -> if (message is OpenAIMessage.System) {
+                result[result.lastIndex] = mergeSystemMessages(previous, message)
+            } else {
+                result += normalizeAssistantMessage(message)
+            }
+            else -> result += normalizeAssistantMessage(message)
         }
     }
 
@@ -912,6 +921,40 @@ internal fun normalizeOpenAICompatibleMessages(
             msg
         }
     }
+}
+
+private fun mergeUserMessages(
+    previous: OpenAIMessage.User,
+    next: OpenAIMessage.User
+): OpenAIMessage.User {
+    val prevText = previous.content.text()
+    val nextText = next.content.text()
+    val combinedText = when {
+        prevText.isBlank() -> nextText
+        nextText.isBlank() -> prevText
+        else -> "$prevText\n\n$nextText"
+    }
+    return OpenAIMessage.User(
+        content = Content.Text(combinedText),
+        name = next.name ?: previous.name
+    )
+}
+
+private fun mergeSystemMessages(
+    previous: OpenAIMessage.System,
+    next: OpenAIMessage.System
+): OpenAIMessage.System {
+    val prevText = previous.content.text()
+    val nextText = next.content.text()
+    val combinedText = when {
+        prevText.isBlank() -> nextText
+        nextText.isBlank() -> prevText
+        else -> "$prevText\n\n$nextText"
+    }
+    return OpenAIMessage.System(
+        content = Content.Text(combinedText),
+        name = next.name ?: previous.name
+    )
 }
 
 private fun normalizeAssistantMessage(message: OpenAIMessage): OpenAIMessage =
@@ -1016,7 +1059,10 @@ internal fun isDeepSeekModelOrEndpoint(modelId: String?, url: String?): Boolean 
 
 internal fun isDeepSeekReasonerModel(modelId: String?): Boolean {
     val model = modelId?.lowercase().orEmpty()
-    return model.contains("reasoner") || model.contains("r1")
+    return model.contains("reasoner") ||
+        model.contains("r1") ||
+        model.contains("deepseek-v4") ||
+        model.contains("reasoning")
 }
 
 internal fun extractDetailedErrorMessage(e: Throwable): String {
@@ -1052,8 +1098,7 @@ internal fun extractDetailedErrorMessage(e: Throwable): String {
 internal fun extractProviderErrorMessage(body: String): String? {
     return runCatching {
         val json = agentJson.parseToJsonElement(body).jsonObject
-        val errorObj = json["error"]
-        when (errorObj) {
+        when (val errorObj = json["error"]) {
             is JsonObject -> errorObj["message"]?.jsonPrimitive?.contentOrNull
                 ?: errorObj["detail"]?.jsonPrimitive?.contentOrNull
             is JsonPrimitive -> errorObj.contentOrNull

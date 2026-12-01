@@ -157,4 +157,35 @@ class MarkdownUtilTest {
             }
             ```""".trimIndent())
   }
+
+  @Test
+  fun shouldExtractMarkdownCodeBlocksWithComplexHeadersAndUnclosedBlocks() {
+    val input = """
+            Here is a file:
+            ```md:C:/Users/am-ro/tasks/task_6.md
+            # Task 6
+            Some content
+            ```
+            And incomplete response from LLM:
+            ```kotlin:CodePreviewTooltipContent.kt
+            class CodePreviewTooltipContent {
+                val x = 1
+            """.trimIndent()
+
+    val extracted = MarkdownUtil.extractCodeBlocks(input)
+    assertThat(extracted).hasSize(2)
+    assertThat(extracted[0]).contains("# Task 6")
+    assertThat(extracted[1]).contains("class CodePreviewTooltipContent")
+  }
+
+  @Test
+  fun shouldStripThinkingBlocksIncludingUnclosedAndCaseInsensitive() {
+    val inputClosed = "<think>some internal reasoning</think>Actual answer"
+    val inputUnclosed = "<think>reasoning cut off by max tokens..."
+    val inputCase = "<THINK>internal</THINK>\nResult"
+
+    assertThat(com.amrai.util.StringUtil.run { inputClosed.stripThinkingBlocks() }).isEqualTo("Actual answer")
+    assertThat(com.amrai.util.StringUtil.run { inputUnclosed.stripThinkingBlocks() }).isEqualTo("")
+    assertThat(com.amrai.util.StringUtil.run { inputCase.stripThinkingBlocks() }).isEqualTo("Result")
+  }
 }

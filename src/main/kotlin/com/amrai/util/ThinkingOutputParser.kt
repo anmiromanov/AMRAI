@@ -21,7 +21,8 @@ class ThinkingOutputParser {
             return chunk
         }
 
-        if (buffer.isEmpty() && chunk.isNotEmpty() && !OPEN_TAG.contains(chunk.take(OPEN_TAG.length))) {
+        val trimmedChunk = chunk.trimStart()
+        if (buffer.isEmpty() && chunk.isNotEmpty() && trimmedChunk.isNotEmpty() && !OPEN_TAG.startsWith(trimmedChunk.take(OPEN_TAG.length))) {
             isFinished = true
             return chunk
         }

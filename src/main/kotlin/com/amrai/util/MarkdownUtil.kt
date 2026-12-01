@@ -21,7 +21,7 @@ object MarkdownUtil {
     fun splitCodeBlocks(inputMarkdown: String): List<String> {
         val result: MutableList<String> = ArrayList()
         val pattern = Pattern.compile(
-            """(?m)^```[a-zA-Z0-9]*\r?\n.*?\r?\n```""",
+            """(?m)^```[^\r\n`]*\r?\n.*?\r?\n```""",
             Pattern.DOTALL
         )
         val matcher = pattern.matcher(inputMarkdown)
@@ -51,17 +51,19 @@ object MarkdownUtil {
     /**
      * Extract raw contents of fenced triple-backtick code blocks (without the fences or language).
      * Returns only non-blank code block bodies in order of appearance.
+     * Supports complex header formats (e.g. `lang:path/file.ext`) and unclosed trailing code blocks.
      */
     @JvmStatic
     fun extractCodeBlocks(inputMarkdown: String): List<String> {
         val pattern = Pattern.compile(
-            "(?ms)```([a-zA-Z0-9_+\\-:/.\\s]*)\\s*\r?\n([\\s\\S]*?)\r?\n```"
+            """(?m)^```[^\r\n`]*\r?\n(.*?)(?:\r?\n```|\z)""",
+            Pattern.DOTALL
         )
         val matcher = pattern.matcher(inputMarkdown)
         val results = mutableListOf<String>()
         while (matcher.find()) {
-            val content = matcher.group(2)
-            if (!content.isNullOrBlank()) results.add(content)
+            val content = matcher.group(1)
+            if (!content.isNullOrBlank()) results.add(content.trim())
         }
         return results
     }

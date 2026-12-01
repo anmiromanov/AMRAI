@@ -74,14 +74,18 @@ internal class SingleRunStrategyProvider : AgentRunStrategyProvider {
                 SINGLE_RUN_NODE_CALL_LLM
             ) { message ->
                 llm.writeSession {
-                    if (message.tags.isNotEmpty()) {
+                    val initialPromptText = if (message.tags.isNotEmpty()) {
                         val context = buildTagContext(project, message.tags)
                         if (context.isNotBlank()) {
-                            appendPrompt { user(context) }
+                            "$context\n\n${message.text}"
+                        } else {
+                            message.text
                         }
+                    } else {
+                        message.text
                     }
 
-                    appendPrompt { user(message.text) }
+                    appendPrompt { user(initialPromptText) }
 
                     requestAndPublish(
                         executor,

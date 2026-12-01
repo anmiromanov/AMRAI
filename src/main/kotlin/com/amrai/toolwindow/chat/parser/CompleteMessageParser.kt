@@ -8,6 +8,8 @@ class CompleteMessageParser : MessageParser {
     companion object {
         private val CODE_BLOCK_PATTERN: Pattern =
             Pattern.compile("(`{3,})([^\\n`]*)\\n(.*?)\\n\\1", Pattern.DOTALL)
+        private val UNCLOSED_CODE_BLOCK_PATTERN: Pattern =
+            Pattern.compile("(`{3,})([^\\n`]*)\\n(.*)$", Pattern.DOTALL)
         private val SEARCH_REPLACE_PATTERN: Pattern =
             Pattern.compile(
                 "<<<<<<< SEARCH\\n(.*?)\\n=======\\n(.*?)\\n>>>>>>> REPLACE",
@@ -23,7 +25,7 @@ class CompleteMessageParser : MessageParser {
         private const val SEARCH_CONTENT_GROUP_INDEX = 1
         private const val REPLACE_CONTENT_GROUP_INDEX = 2
         private val THINKING_BLOCK_PATTERN =
-            Regex("""^<think>(.*?)</think>\s*""", setOf(RegexOption.DOT_MATCHES_ALL))
+            Regex("""^\s*<think>(.*?)(?:</think>\s*|$)""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
 
         private val TOLERANT_SEARCH_START =
             Regex("""^\s*<{3,}(\s*SEARCH.*)?$""", RegexOption.IGNORE_CASE)
@@ -82,7 +84,17 @@ class CompleteMessageParser : MessageParser {
             lastProcessedIndex = codeBlockMatcher.end()
         }
 
-        addTextSegmentIfExists(content, lastProcessedIndex, content.length)
+        if (lastProcessedIndex < content.length) {
+            val remaining = content.substring(lastProcessedIndex)
+            val unclosedMatcher = UNCLOSED_CODE_BLOCK_PATTERN.matcher(remaining)
+            if (unclosedMatcher.find()) {
+                val start = lastProcessedIndex + unclosedMatcher.start()
+                addTextSegmentIfExists(content, lastProcessedIndex, start)
+                addCodeBlockSegments(unclosedMatcher)
+            } else {
+                addTextSegmentIfExists(content, lastProcessedIndex, content.length)
+            }
+        }
     }
 
     /**

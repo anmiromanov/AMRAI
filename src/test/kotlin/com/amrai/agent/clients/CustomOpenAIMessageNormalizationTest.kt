@@ -190,7 +190,90 @@ class CustomOpenAIMessageNormalizationTest {
 
         assertThat(isDeepSeekReasonerModel("deepseek-reasoner")).isTrue()
         assertThat(isDeepSeekReasonerModel("deepseek-r1")).isTrue()
+        assertThat(isDeepSeekReasonerModel("deepseek-v4-pro")).isTrue()
         assertThat(isDeepSeekReasonerModel("deepseek-chat")).isFalse()
+    }
+
+    @Test
+    fun `merges consecutive user messages into single turn`() {
+        val user1 = OpenAIMessage.User(content = Content.Text("```md:task_6.md\n# Task 6```"))
+        val user2 = OpenAIMessage.User(content = Content.Text("Read the task file"))
+
+        val result = normalizeOpenAICompatibleMessages(listOf(user1, user2), isDeepSeek = true)
+
+        assertThat(result).hasSize(1)
+        val merged = result.single() as OpenAIMessage.User
+        assertThat(merged.content.text()).isEqualTo("```md:task_6.md\n# Task 6```\n\nRead the task file")
+    }
+
+    @Test
+    fun `merges consecutive system messages into single turn`() {
+        val sys1 = OpenAIMessage.System(content = Content.Text("System prompt 1"))
+        val sys2 = OpenAIMessage.System(content = Content.Text("System prompt 2"))
+
+        val result = normalizeOpenAICompatibleMessages(listOf(sys1, sys2))
+
+        assertThat(result).hasSize(1)
+        val merged = result.single() as OpenAIMessage.System
+        assertThat(merged.content.text()).isEqualTo("System prompt 1\n\nSystem prompt 2")
+    }
+
+    @Test
+    fun `preserves reasoning_content for deepseek-v4-pro`() {
+        val reasoning = OpenAIMessage.Assistant(
+            content = Content.Text("thinking"),
+            reasoningContent = "thinking"
+        )
+        val answer = OpenAIMessage.Assistant(content = Content.Text("result"))
+
+        val isReasoner = isDeepSeekReasonerModel("deepseek-v4-pro")
+        assertThat(isReasoner).isTrue()
+
+        val result = normalizeOpenAICompatibleMessages(
+            listOf(reasoning, answer),
+            isDeepSeek = true,
+            isReasoner = isReasoner
+        )
+
+        val merged = result.single() as OpenAIMessage.Assistant
+        assertThat(merged.reasoningContent).isEqualTo("thinking")
+        assertThat(merged.content?.text()).isEqualTo("result")
+    }
+
+    @Test
+    fun `normalizes history with consecutive user messages and tool calls without repeating roles`() {
+        val system = OpenAIMessage.System(content = Content.Text("You are an agent"))
+        val user1 = OpenAIMessage.User(content = Content.Text("```md:task.md\nContent```"))
+        val user2 = OpenAIMessage.User(content = Content.Text("Execute task"))
+        val assistant1 = OpenAIMessage.Assistant(
+            content = Content.Text("Starting"),
+            toolCalls = listOf(OpenAIToolCall(id = "c1", function = OpenAIFunction(name = "read", arguments = "{}")))
+        )
+        val tool1 = OpenAIMessage.Tool(content = Content.Text("file content"), toolCallId = "c1")
+        val assistant2 = OpenAIMessage.Assistant(
+            content = null,
+            toolCalls = listOf(OpenAIToolCall(id = "c2", function = OpenAIFunction(name = "search", arguments = "{}")))
+        )
+        val tool2 = OpenAIMessage.Tool(content = Content.Text("results"), toolCallId = "c2")
+
+        val result = normalizeOpenAICompatibleMessages(
+            listOf(system, user1, user2, assistant1, tool1, assistant2, tool2),
+            isDeepSeek = true,
+            isReasoner = true
+        )
+
+        // system, merged user, assistant1, tool1, assistant2, tool2
+        assertThat(result).hasSize(6)
+        assertThat(result[0]).isInstanceOf(OpenAIMessage.System::class.java)
+        assertThat(result[1]).isInstanceOf(OpenAIMessage.User::class.java)
+        assertThat(result[1].content?.text()).contains("```md:task.md")
+        assertThat(result[1].content?.text()).contains("Execute task")
+        assertThat(result[2]).isInstanceOf(OpenAIMessage.Assistant::class.java)
+        assertThat(result[3]).isInstanceOf(OpenAIMessage.Tool::class.java)
+        assertThat(result[4]).isInstanceOf(OpenAIMessage.Assistant::class.java)
+        // assistant2 had null content and tool_calls -> content must be non-null for DeepSeek
+        assertThat(result[4].content?.text()).isEqualTo("")
+        assertThat(result[5]).isInstanceOf(OpenAIMessage.Tool::class.java)
     }
 
     @Test
