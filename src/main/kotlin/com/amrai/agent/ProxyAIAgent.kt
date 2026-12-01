@@ -3,8 +3,8 @@ package com.amrai.agent
 import ai.koog.agents.core.agent.AIAgentService
 import ai.koog.agents.core.agent.GraphAIAgentService
 import ai.koog.agents.core.agent.config.AIAgentConfig
-import ai.koog.agents.core.agent.context.RollbackStrategy
 import ai.koog.agents.core.tools.ToolRegistry
+import ai.koog.agents.chatMemory.feature.ChatMemory
 import ai.koog.agents.features.eventHandler.feature.handleEvents
 import ai.koog.agents.features.tokenizer.feature.MessageTokenizer
 import ai.koog.agents.features.tracing.feature.Tracing
@@ -153,7 +153,9 @@ object ProxyAIAgent {
             install(Persistence) {
                 storage = checkpointStorage
                 enableAutomaticPersistence = true
-                rollbackStrategy = RollbackStrategy.MessageHistoryOnly
+            }
+            install(ChatMemory) {
+                chatHistoryProvider = ai.koog.agents.chatMemory.feature.InMemoryChatHistoryProvider()
             }
             install(PendingRunContinuationFeature) {
                 this.sessionId = sessionId
@@ -168,7 +170,7 @@ object ProxyAIAgent {
             }
 
             handleEvents {
-                val toolCallToUiId: MutableMap<String, String> = HashMap()
+                val toolCallToUiId: Map<String, String> = mutableMapOf()
                 val anonymousToolIds: ArrayDeque<String> = ArrayDeque()
                 val frameAdapter = ReasoningFrameTextAdapter()
                 var streamedReasoningForCurrentNode = false
@@ -245,7 +247,7 @@ object ProxyAIAgent {
                         decodedArgs
                     }
                     events.onToolStarting(id, ctx.toolName, uiArgs)
-                    ToolRunContext.set(sessionId, id)
+                    ToolRunContext.register(sessionId, id)
                 }
 
                 onToolCallCompleted { ctx ->
@@ -388,7 +390,13 @@ object ProxyAIAgent {
         request: ToolApprovalRequest,
         fallback: Boolean
     ): Boolean {
-        return runCatching { events.approveToolCall(request) }.getOrDefault(fallback)
+        return try {
+            events.approveToolCall(request)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            fallback
+        }
     }
 
     private fun computeAvailableInput(model: LLModel): Long {

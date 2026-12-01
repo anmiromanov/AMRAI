@@ -266,7 +266,6 @@ class TaskTool(
             )
         } else {
             val agentType = AgentType.fromString(args.subagentType)
-            val builtInConfig = configuredSubagent
             AgentFactory.createAgent(
                 agentType,
                 resolvedRuntime.provider,
@@ -278,8 +277,8 @@ class TaskTool(
                 onAgentToolCallCompleted = toolCallBridge::onToolCallCompleted,
                 onCreditsAvailable = trackingEvents::onCreditsAvailable,
                 tokenCounter = totalTokenCounter,
-                extraBehavior = builtInConfig?.objective?.takeIf { it.isNotBlank() },
-                toolOverrides = builtInConfig?.let { ToolName.parse(it.tools) },
+                extraBehavior = configuredSubagent?.objective?.takeIf { it.isNotBlank() },
+                toolOverrides = configuredSubagent?.let { ToolName.parse(it.tools) },
                 hookManager = hookManager
             )
         }
@@ -523,7 +522,7 @@ private class ExternalSubagentEventsAdapter(
     private val sessionId: String,
     private val output: StringBuilder,
 ) : AgentEvents {
-    private val childIdsByToolId = ConcurrentHashMap<String, String?>()
+    private val childIdsByToolId = ConcurrentHashMap<String, String>()
 
     override fun onTextReceived(text: String) {
         output.append(text)
@@ -531,9 +530,9 @@ private class ExternalSubagentEventsAdapter(
 
     override fun onToolStarting(id: String, toolName: String, args: Any?) {
         val childId = delegate.onSubAgentToolStarting(parentId, toolName, args)
-        childIdsByToolId[id] = childId
         if (childId != null) {
-            ToolRunContext.set(sessionId, childId)
+            childIdsByToolId[id] = childId
+            ToolRunContext.register(sessionId, childId)
         }
     }
 
@@ -583,7 +582,7 @@ private class SubagentToolCallBridge(
         val childId = events.onSubAgentToolStarting(parentId, ctx.toolName, uiArgs)
         if (childId != null) {
             pendingChildIds.addLast(childId)
-            ToolRunContext.set(sessionId, childId)
+            ToolRunContext.register(sessionId, childId)
         }
     }
 

@@ -13,7 +13,7 @@ data class ToolContext(
 object ToolRunContext {
     private val sessionContexts = ConcurrentHashMap<String, ThreadLocal<ToolContext?>>()
 
-    fun set(sessionId: String, toolId: String, checkpointId: String? = null) {
+    fun register(sessionId: String, toolId: String, checkpointId: String? = null) {
         val currentContext = get(sessionId)
         val context = ToolContext(
             sessionId = sessionId,
