@@ -2,6 +2,7 @@ package com.amrai.agent.clients
 
 import ai.koog.agents.core.tools.ToolDescriptor
 import ai.koog.http.client.KoogHttpClientException
+import ai.koog.http.client.post
 import ai.koog.prompt.dsl.Prompt
 import ai.koog.prompt.executor.clients.ConnectionTimeoutConfig
 import ai.koog.prompt.executor.clients.LLMClient
@@ -44,6 +45,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -223,6 +225,13 @@ class CustomOpenAILLMClient(
     ): Flow<StreamFrame> {
         model.requireCapability(LLMCapability.Completion)
 
+        // When the custom body disables streaming ("stream": false), the provider answers
+        // with a single application/json payload instead of SSE. Request it as a regular
+        // completion and replay it as frames so the JSON response is not fed into the SSE parser.
+        if (!requireChatState().shouldStream()) {
+            return executeChatCompletionAsFrames(prompt, model, tools)
+        }
+
         val messages = convertPromptToMessages(prompt, model)
         val request = serializeProviderChatRequest(
             messages = messages,
@@ -258,6 +267,71 @@ class CustomOpenAILLMClient(
             .let { processReasoningAwareStream(it) }
             .requireEndFrame()
     }
+
+    private fun executeChatCompletionAsFrames(
+        prompt: Prompt,
+        model: LLModel,
+        tools: List<ToolDescriptor>
+    ): Flow<StreamFrame> = flow {
+        val messages = convertPromptToMessages(prompt, model)
+        val llmTools = tools.takeIf { it.isNotEmpty() }?.map { it.toOpenAIChatTool() }
+        val request = serializeProviderChatRequest(
+            messages = messages,
+            model = model,
+            tools = llmTools,
+            toolChoice = prompt.params.toolChoice?.toOpenAIToolChoice(),
+            params = prompt.params,
+            stream = false
+        )
+
+        val payload = httpClient.post<String, String>(
+            path = chatCompletionsPath,
+            request = request
+        )
+        val response = decodeResponse(payload)
+        val choice = processProviderChatResponse(response).firstOrNull()
+            ?: throw LLMClientException(clientName, "Empty choices in response")
+
+        buildStreamFrameFlow {
+            choice.forEach { message ->
+                when (message) {
+                    is Message.Reasoning -> message.content.takeIf { it.isNotEmpty() }?.let {
+                        emitReasoningDelta(id = message.id, text = it)
+                    }
+
+                    is Message.Tool.Call -> emitToolCallDelta(
+                        id = message.id,
+                        name = message.tool,
+                        args = message.content
+                    )
+
+                    is Message.Assistant -> message.content.takeIf { it.isNotEmpty() }?.let {
+                        emitTextDelta(it)
+                    }
+
+                    else -> {}
+                }
+            }
+            emitEnd(
+                finishReason = choice.filterIsInstance<Message.Assistant>().firstOrNull()?.finishReason
+                    ?: response.choices.firstOrNull()?.finishReason,
+                metaInfo = choice.firstOrNull()?.metaInfo
+            )
+        }.collect { emit(it) }
+    }
+        .catch { e ->
+            if (e is CancellationException) throw e
+            val errorDetails = extractDetailedErrorMessage(e)
+            Companion.logger.error(
+                "Custom OpenAI non-streaming chat request failed: ${e::class.qualifiedName}: $errorDetails"
+            )
+            throw LLMClientException(
+                clientName = clientName,
+                message = errorDetails,
+                cause = e
+            )
+        }
+        .requireEndFrame()
 
     private fun processReasoningAwareStream(
         response: Flow<ReasoningAwareStreamResponse>

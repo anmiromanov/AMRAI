@@ -32,7 +32,7 @@ class HooksTest : IntegrationTest() {
             "test-session-id",
             HookManager(project)
         )
-        ToolRunContext.set("test-pretool-deny", "tool-pretool-deny")
+        ToolRunContext.register("test-pretool-deny", "tool-pretool-deny")
 
         val result = runBlocking {
             tool.execute(BashTool.Args(command = "echo SHOULD_NOT_RUN", description = "test"))
@@ -67,7 +67,7 @@ class HooksTest : IntegrationTest() {
             "test-session-id",
             HookManager(project)
         )
-        ToolRunContext.set("test-session-id", "tool-1")
+        ToolRunContext.register("test-session-id", "tool-1")
 
         val result = runBlocking {
             tool.execute(BashTool.Args(command = "echo ORIGINAL", description = "test"))
@@ -108,7 +108,7 @@ class HooksTest : IntegrationTest() {
             "test-session-id",
             HookManager(project)
         )
-        ToolRunContext.set("test-session-id", "tool-1")
+        ToolRunContext.register("test-session-id", "tool-1")
 
         val result = runBlocking {
             tool.execute(BashTool.Args(command = "echo ORIGINAL", description = "test"))
@@ -140,7 +140,7 @@ class HooksTest : IntegrationTest() {
             "test-session-id",
             HookManager(project)
         )
-        ToolRunContext.set("test", "tool-1")
+        ToolRunContext.register("test", "tool-1")
 
         val result = runBlocking { tool.execute(BashTool.Args(command = "echo test")) }
 
@@ -174,7 +174,7 @@ class HooksTest : IntegrationTest() {
             "test-session-id",
             HookManager(project)
         )
-        ToolRunContext.set("test-session-id", "tool-bash-gradlew")
+        ToolRunContext.register("test-session-id", "tool-bash-gradlew")
 
         val blocked = runBlocking {
             tool.execute(BashTool.Args(command = "bash ./gradlew test", description = "test"))

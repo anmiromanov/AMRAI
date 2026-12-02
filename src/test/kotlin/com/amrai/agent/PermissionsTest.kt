@@ -148,7 +148,7 @@ class PermissionsTest : IntegrationTest() {
     }
 
     private fun seedToolContext() {
-        ToolRunContext.set(
+        ToolRunContext.register(
             sessionId = "test-session-id",
             toolId = "test-tool-id"
         )
