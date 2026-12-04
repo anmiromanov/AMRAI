@@ -1,126 +1,115 @@
 <!-- Plugin description -->
 
-AMRAI is a fork of the ProxyAI plugin is an AI-powered code assistant designed to help you with various programming activities.
-It's a powerful alternative to Cursor, Windsurf, GitHub Copilot, AI Assistant, and other JetBrains plugins.
+AMRAI — это AI-ассистент для программирования, который помогает при решении самых разных задач разработки. Проект основан на открытом коде ProxyAI и развивается как самостоятельный продукт.
 
-## Highly Configurable
+Поддерживаются современные модели и продвинутые инструменты, включая агентные сценарии, MCP и внешних ACP-агентов. Есть поддержка локальных и self-hosted решений — вплоть до полностью офлайн-работы.
 
-Access top-tier language models (LLMs) with your own API key or use privately hosted models within your corporate network.
+## Гибкая настройка
 
-- **Cloud Providers & Custom Setups:** Integrate top-tier models from OpenAI, Anthropic, Azure, Mistral, or use self-hosted models for offline use.
-- **Bring Your Own Key:** Connect with your preferred provider using your API key.
-- **Custom Setup:** Integrate privately hosted models with OpenAI API-compatible configuration.
+Получайте доступ к лучшим языковым моделям (LLM) по собственному API-ключу или используйте модели, развёрнутые во внутренней сети компании.
 
-## Build Your Own Local AI Assistant
+- **Облачные провайдеры:** OpenAI, Anthropic, Azure, Mistral, Google, Inception и другие.
+- **Свой ключ:** подключение к любимому провайдеру по вашему API-ключу.
+- **Своя конфигурация:** приватные модели с OpenAI-совместимым API.
 
-ProxyAI is the leading open-source extension for connecting your locally running LLM with JetBrains IDEs. Enjoy full AI assistance without sending data externally or needing an internet connection.
+## Собственный локальный AI-ассистент
 
-- **Ollama Integration:** Automatically detect and utilize Ollama-managed models.
-- **GGUF Support:** Easily connect custom models.
-- **LLaMA C/C++ Integration:** Run various open-source LLMs without third-party software.
+AMRAI подключает локально запущенные LLM к JetBrains IDE. Полноценная AI-помощь без отправки данных наружу и без доступа к интернету.
 
-## Core Features
+- **Интеграция с Ollama:** автоматическое обнаружение и использование моделей Ollama.
+- **Поддержка GGUF:** лёгкое подключение собственных моделей.
+- **Интеграция с llama.cpp:** запуск open-source LLM без стороннего ПО.
 
-ProxyAI offers a wide range of features to enhance your development experience:
+## Основные возможности
 
-### Chat
+### Чат
 
-Get instant coding advice through a ChatGPT-like interface that accepts image input. Ask questions, share screenshots, seek explanations, or get guidance on your projects without leaving your IDE.
+Получайте мгновенные советы по коду в интерфейсе, похожем на ChatGPT, с поддержкой ввода изображений. Задавайте вопросы, делитесь скриншотами, просите объяснения или подсказки по проекту — не покидая IDE.
 
-**Auto Apply**
+**Автоприменение**
 
-Stream AI-suggested code changes directly into your editor. Preview modifications in diff view and
-approve or reject them with a single click.
+Предлагаемые моделью изменения кода применяются прямо в редакторе. Правки можно просмотреть в режиме diff и принять или отклонить одним кликом.
 
-![Auto apply](https://d90fxihmgd9lz.cloudfront.net/images/jetbrains/features/auto-apply-w800.png)
+**Работа с изображениями**
 
-**Use images**
+Добавляйте в чат изображения. Загружайте картинки вручную или разрешите AMRAI автоматически подхватывать скриншоты.
 
-Chat with your images. Upload manually or let ProxyAI auto-detect your screenshots.
+**Ссылки на файлы и папки**
 
-![Use images](https://d90fxihmgd9lz.cloudfront.net/images/jetbrains/features/use-images-w800.png)
+Добавляйте в контекст файлы и папки проекта для более точных подсказок.
 
-**Reference your files and folders**
+**Ссылки на веб-документацию**
 
-Quickly access and reference your project files and folders for context-aware coding assistance. 
+Подтягивайте в чат релевантную документацию: описания API, руководства по библиотекам и фреймворкам.
 
-![Reference files and folders](https://d90fxihmgd9lz.cloudfront.net/images/jetbrains/features/reference-files-w800.png)
+**Веб-поиск**
 
-**Reference web documentations**
+Подключите модель к интернету — AMRAI найдёт наиболее релевантную информацию для ответа.
 
-Easily pull in relevant web documentation into your chat for quick reference—whether it’s API docs, library guides, framework manuals, or something else.
+**Персоны**
 
-![Reference files and folders](https://d90fxihmgd9lz.cloudfront.net/images/jetbrains/features/reference-docs-w800.png)
+Выбирайте роли ассистента под задачу: обучение, написание текста, вычитка и другое.
 
-**Search the web**
+### Код
 
-Connect your favourite LLM to the web. ProxyAI will search for the most relevant information to answer your questions.
+Подсказки по мере набора, редактирование кода на естественном языке, автоматическая генерация сообщений коммитов и многое другое. AMRAI даёт современные инструменты для более эффективной работы.
 
-![Web search](https://d90fxihmgd9lz.cloudfront.net/images/jetbrains/features/web-search-w800.png)
+**Следующие правки (Next Edits)**
 
-**Customize your assistant**
+Многострочные подсказки на основе вашей недавней активности прямо во время ввода.
 
-Choose between multiple different personas for your specific needs, whether you're looking to learn, write or proofread. 
+**Автодополнение**
 
-![Customize your assistant](https://d90fxihmgd9lz.cloudfront.net/images/jetbrains/features/persona-suggestions-w800.png)
+Строковые и цельнофункциональные подсказки по мере набора.
 
-### Code
+**Редактирование на естественном языке**
 
-Get helpful code completions as you type, edit your code using natural language, create clear and
-concise commit messages automatically, and more. ProxyAI equips you with cutting-edge tools to
-streamline your workflow.
+Выделите код, опишите желаемые изменения — и AMRAI всё сделает.
 
-**Next edits**
+**Подсказки имён**
 
-Get multi-line edits based on your recent activity as you type.
+Контекстно-зависимые варианты имён для методов, переменных и других элементов.
 
-![Code assistant](https://d90fxihmgd9lz.cloudfront.net/images/jetbrains/features/code-assistant-w800.png)
+**Генерация сообщений коммитов**
 
-**Autocomplete your code**
+Лаконичные и информативные сообщения на основе сделанных изменений.
 
-Receive single-line or whole-function autocomplete suggestions as you type.
+### Агент и инструменты
 
-![Autocomplete your code](https://d90fxihmgd9lz.cloudfront.net/images/jetbrains/features/inline-completion-w800.png)
+**Агентный режим**
 
-**Edit code in natural language**
+Выполнение задач с использованием инструментов: чтение и запись файлов, редактирование кода, запуск команд в терминале, веб-поиск, загрузка страниц и отладка в IDE.
 
-Highlight the code you want to modify, describe the desired changes, and watch ProxyAI work its magic.
+**MCP**
 
-![Edit code](https://d90fxihmgd9lz.cloudfront.net/images/jetbrains/features/edit-code-w800.png)
+Подключение инструментов и ресурсов через Model Context Protocol.
 
-**Get name suggestions**
+**Skills и Hooks**
 
-Get context-aware naming suggestions for methods, variables, and more.
+Расширяемые навыки агента и хуки на события.
 
-![Name suggestions](https://d90fxihmgd9lz.cloudfront.net/images/jetbrains/features/name-suggestions-w800.png)
+**ACP**
 
-**Generate commit messages**
+Поддержка внешних кодинг-агентов через Agent Client Protocol.
 
-Generate concise and descriptive commit messages based on the changes made in your codebase.
+**Откат изменений**
 
-![Generate commit messages](https://d90fxihmgd9lz.cloudfront.net/images/jetbrains/features/generate-commit-message-w800.png)
+Возврат к контрольным точкам выполнения агента.
 
-**Offline Development Support (llama.cpp and Ollama)**
+**Офлайн-разработка (llama.cpp и Ollama)**
 
-Integrate local open-source language models into your coding environment and enjoy a full experience without sending your data anywhere or needing an internet connection.
+Подключайте локальные open-source модели и работайте без отправки данных наружу и без интернета.
 
-![Offline Development Support](https://github.com/carlrobertoh/CodeGPT-docs/blob/main/images/plugin-description/old/llama-settings-resized.png?raw=true)
+## Конфиденциальность
 
-## Privacy
+**Ваши данные принадлежат только вам.** AMRAI **не** собирает и не хранит чувствительную информацию.
 
-**Your data stays yours.** ProxyAI **does not** collect or store any sensitive information. With users' consent, we collect anonymous usage data to understand how users interact with the extension, including the most-used features and preferred providers.
+## Лицензия
 
-## License
+Исходный код AMRAI распространяется под лицензией Apache License 2.0.
 
-ProxyAI's code is open source under the Apache License 2.0.
+## Обратная связь
 
-## Feedback
-
-Your input helps us grow. Reach out through:
-
-- [Homepage](https://proxyai.ee)
-- [Issue Tracker](https://github.com/carlrobertoh/ProxyAI/issues)
-- [Discord](https://discord.gg/8dTGGrwcnR)
-- [Email](mailto:carlrobertoh@gmail.com)
+Ваше мнение помогает проекту развиваться. Свяжитесь с командой через внутренние каналы поддержки AMRAI.
 
 <!-- Plugin description end -->

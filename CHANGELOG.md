@@ -1,1467 +1,1360 @@
-# Changelog
+# Журнал изменений
 
-All notable changes to this project will be documented in this file.
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+Все значимые изменения проекта документируются в этом файле.
+Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.0.0/), проект следует принципам [семантического версионирования](https://semver.org/lang/ru/).
 
-## [Unreleased]
+## [1.2.4] - 2026-12-02
 
-### Removed
+### Удалено
 
-- Usage telemetry (Segment/RudderStack) and its settings page
+- Телеметрия использования (Segment/RudderStack) и её страница настроек
+
+### Изменено
+
+- Проект переименован в AMRAI
+- Документация переведена на русский язык
+
+### История версий ProxyAI
+
+Записи ниже сохранены как история изменений исходного проекта ProxyAI.
 
 ## [3.8.2-261] - 2026-05-27
 
-### Added
+### Добавлено
 
-- IDE debugging tools in Agent mode, including run configuration, breakpoint, and debug session actions
-- Context editor improvements for picking files and folders in lookup suggestions
+- Инструменты отладки IDE в режиме агента, включая действия с конфигурациями запуска, точками останова и сессиями отладки
+- Улучшения редактора контекста: выбор файлов и папок в подсказках lookup
 
-### Changed
+### Изменено
 
-- Write and edit tool calls now render diff previews in the agent UI
-- Agent tool call rendering and panel lifecycle handling were improved for more reliable response display
+- Вызовы инструментов записи и редактирования теперь показывают diff-предпросмотр в интерфейсе агента
+- Улучшены отрисовка вызовов инструментов агента и управление жизненным циклом панелей для более надёжного отображения ответов
 
-### Fixed
+### Исправлено
 
-- Custom OpenAI test connection now works when the API key is optional
+- Проверка соединения с Custom OpenAI теперь работает, даже если API-ключ необязателен
 
 ## [3.8.1-261] - 2026-04-30
 
-### Changed
+### Изменено
 
-- Upgraded Koog and the IntelliJ Platform baseline to 2026.1 / build 261
+- Обновлены Koog и базовая версия IntelliJ Platform до 2026.1 / сборки 261
 
-### Fixed
+### Исправлено
 
-- Files and Folders `@` lookup now searches project files and folders together, prioritizes open and recent files, and keeps results stable while search results are still loading.
-- Agent continuation now skips unsafe checkpoints and removes dangling tool-call history before starting a new user turn.
-- Agent loading state is restored correctly after retries succeed.
-- Agent write and edit approval diffs now respect the configured tool approval mode.
-- Agent todo-list reminders are now shown only once per run.
-- TodoWrite progress updates in Agent run cards
-- External ACP agent switching no longer freezes the IDE when changing runtimes such as OpenCode and Codex [#1213](https://github.com/carlrobertoh/ProxyAI/issues/1213)
-- Bash tool execution now uses `sh` on BSD systems [#1208](https://github.com/carlrobertoh/ProxyAI/issues/1208)
+- Lookup файлов и папок по `@` теперь ищет файлы и папки проекта вместе, отдаёт приоритет открытым и недавним файлам и сохраняет стабильность результатов, пока поиск ещё загружается.
+- Продолжение работы агента теперь пропускает небезопасные контрольные точки и удаляет «повисшие» записи вызовов инструментов перед новым ходом пользователя.
+- Состояние загрузки агента корректно восстанавливается после успешных повторов.
+- diff-подтверждения записи и редактирования агентом теперь учитывают настроенный режим подтверждения инструментов.
+- Напоминания о списке задач агента теперь показываются только один раз за запуск.
+- Обновления прогресса TodoWrite в карточках запуска агента.
+- Переключение внешнего ACP-агента больше не подвешивает IDE при смене рантаймов, таких как OpenCode и Codex.
+- Запуск Bash-инструмента теперь использует `sh` в системах BSD.
 
 ## [3.8.0-241.1] - 2026-04-02
 
-### Added
+### Добавлено
 
-- Agent Client Protocol (ACP) support for external coding agents
-- Configurable subagent runtimes with per-subagent model selection and ACP-specific runtime options
-- Diagnostics tool call rendering in the agent UI
-- Custom OpenAI Responses API support with configurable context window and output size
-- New Mercury Edit 2 Model
+- Поддержка Agent Client Protocol (ACP) для внешних кодинг-агентов
+- Настраиваемые рантаймы субагентов с выбором модели для каждого субагента и ACP-специфичными параметрами рантайма
+- Отрисовка вызовов инструмента диагностики в интерфейсе агента
+- Поддержка Custom OpenAI Responses API с настраиваемым размером контекстного окна и вывода
+- Новая модель Mercury Edit 2
 
-### Fixed
+### Исправлено
 
-- WebFetch tool call argument handling for external ACP agents
+- Обработка аргументов вызова инструмента WebFetch для внешних ACP-агентов
 
 ## [3.7.5-241.1] - 2026-03-12
 
-### Added
+### Добавлено
 
-- Mercury 2 model via the Inception provider
-- Markdown table rendering in chat responses [#1186](https://github.com/carlrobertoh/ProxyAI/issues/1186)
-- `workingDirectory` override support for the Bash tool
-- Support for closing the first tool window tab [#865](https://github.com/carlrobertoh/ProxyAI/issues/865)
+- Модель Mercury 2 через провайдера Inception
+- Отрисовка таблиц Markdown в ответах чата
+- Поддержка переопределения `workingDirectory` для Bash-инструмента
+- Поддержка закрытия первой вкладки инструментального окна
 
-### Changed
+### Изменено
 
-- Refreshed the built-in model catalog and provider integrations
+- Обновлён встроенный каталог моделей и интеграции с провайдерами
 
-### Fixed
+### Исправлено
 
-- Bash tool execution on Linux [#1189](https://github.com/carlrobertoh/ProxyAI/issues/1189)
-- The credits label is now shown only for the ProxyAI provider
+- Запуск Bash-инструмента на Linux
+- Метка кредитов теперь показывается только для провайдера ProxyAI
 
 ## [3.7.4-241.1] - 2026-02-18
 
-### Added
+### Добавлено
 
-- Agent timeline and checkpoint-level rollback logic
-- WebFetch tool
-- Nested request params support for Custom OpenAI services
-- Mermaid diagrams support [#788](https://github.com/carlrobertoh/ProxyAI/issues/788)
+- Таймлайн агента и логика отката на уровне контрольных точек
+- Инструмент WebFetch
+- Поддержка вложенных параметров запроса для сервисов Custom OpenAI
+- Поддержка диаграмм Mermaid
 
-### Removed
+### Удалено
 
-- ProxyAI Documentation tags
+- Теги документации ProxyAI
 
-### Fixed
+### Исправлено
 
-- Ignore list is now respected across search/read operations [#1126](https://github.com/carlrobertoh/ProxyAI/issues/1126)
-- Compatibility issues with Remote Development feature [#962](https://github.com/carlrobertoh/ProxyAI/issues/962)
+- Список игнорирования теперь соблюдается во всех операциях поиска/чтения
+- Проблемы совместимости с функцией удалённой разработки (Remote Development)
 
 ## [3.7.3-241.1] - 2026-02-05
 
-### Added
+### Добавлено
 
-- [Agent Hooks](https://docs.tryproxy.io/agent/hooks)
-- [Agent Skills](https://docs.tryproxy.io/agent/skills)
-- MCP support for Agent mode
+- Agent Hooks (хуки агента)
+- Agent Skills (навыки агента)
+- Поддержка MCP для режима агента
 
-### Fixed
+### Исправлено
 
-- WriteTool path resolution and error handling
-- Ignore rules and permissions list handling
+- Разрешение путей и обработка ошибок в WriteTool
+- Обработка правил игнорирования и списка разрешений
 
 ## [3.7.2-241.1] - 2026-01-30
 
-### Added
+### Добавлено
 
-- Advanced settings (HTTP/SOCKS proxy) for Agent mode
+- Расширенные настройки (HTTP/SOCKS прокси) для режима агента
 
-### Fixed
+### Исправлено
 
-- Agen rollback changes and context window tracking
-- Incorrect line separators on Windows
+- Откат изменений агентом и отслеживание контекстного окна
+- Некорректные разделители строк в Windows
 
 ## [3.7.1-241.1] - 2026-01-26
 
-### Added
+### Добавлено
 
-- Inception provider with Mercury model (Agent)
-- GPT-5.2 Codex (ProxyAI, OpenAI), Gemini 3 Flash Preview (Google), and Devstral 2 (Mistral) models
+- Провайдер Inception с моделью Mercury (агент)
+- Модели GPT-5.2 Codex (ProxyAI, OpenAI), Gemini 3 Flash Preview (Google) и Devstral 2 (Mistral)
 
-### Changed
+### Изменено
 
-- Improved error handling and retry logic for streaming requests
-- Improved tool call validation and agent model selection UI
+- Улучшена обработка ошибок и логика повторных попыток для потоковых запросов
+- Улучшена валидация вызовов инструментов и интерфейс выбора модели агента
 
-### Fixed
+### Исправлено
 
-- Ollama and Custom OpenAI base URL configuration
-- Agent total tokens tooltip display
-- RollbackPanel layout and text truncation
+- Настройка базового URL для Ollama и Custom OpenAI
+- Отображение подсказки с общим числом токенов агента
+- Раскладка RollbackPanel и обрезка текста
 
 ## [3.7.0-241.1] - 2026-01-19
 
-### Added
+### Добавлено
 
-- ProxyAI Agent for end-to-end tasks
-- Model Context Protocol (MCP) for Chat
+- Агент ProxyAI для сквозных задач
+- Model Context Protocol (MCP) для чата
 
-### Improved
+### Улучшено
 
-- Autocomplete and Next Edit suggestions reliability and trigger behavior
-- Code completion request handling and gRPC connection stability
+- Надёжность и поведение срабатывания автодополнения и подсказок Next Edit
+- Обработка запросов code completion и стабильность gRPC-соединения
 
 ## [3.6.8-241.1] - 2025-11-17
 
-### Added
+### Добавлено
 
-- Inline Edit quick question in the editor
-- Debug logs support with toggle in Advanced settings
+- Быстрый вопрос Inline Edit прямо в редакторе
+- Поддержка отладочных логов с переключателем в расширенных настройках
 
-### Fixed
+### Исправлено
 
-- Re-enabled improved diff editor fragment for Next Edits
+- Повторно включён улучшенный фрагмент diff-редактора для Next Edits
 
 ## [3.6.7-241.1] - 2025-11-13
 
-### Improved
+### Улучшено
 
-- Autocomplete and Next-Edit suggestions experience
+- Работа автодополнения и подсказок Next Edit
 
-### Added
+### Добавлено
 
-- Colorful file tags based on its state in VCS (modified/added/removed)
+- Цветные метки файлов в зависимости от их состояния в системе контроля версий (изменён/добавлен/удалён)
 
 ## [3.6.6-241.1] - 2025-10-29
 
-### Fixed
+### Исправлено
 
-- gRPC request timeouts during autocompletion and next-edits
-- Order of search tags in the prompt lookup
-- Custom OpenAI serialization issues [#1142](https://github.com/carlrobertoh/ProxyAI/issues/1142), [#1151](https://github.com/carlrobertoh/ProxyAI/issues/1151)
+- Тайм-ауты gRPC-запросов при автодополнении и next-edits
+- Порядок тегов поиска в lookup промпта
+- Проблемы сериализации Custom OpenAI
 
 ## [3.6.5-241.1] - 2025-10-22
 
-### Added
+### Добавлено
 
-- Configurable send shortcut [#1149](https://github.com/carlrobertoh/ProxyAI/issues/1149)
-- Middle-click to remove files from context [#1148](https://github.com/carlrobertoh/ProxyAI/issues/1148)
-- Code completion request handling for the `stop` parameter [#1125](https://github.com/carlrobertoh/ProxyAI/issues/1125)
+- Настраиваемое сочетание клавиш для отправки
+- Удаление файлов из контекста кликом средней кнопкой мыши
+- Обработка параметра `stop` в запросах code completion
 
-### Fixed
+### Исправлено
 
-- Performance issues caused by token calculation
-- PSI preview link theme issues
-- Updated code not restored when closing the 'Apply' view
-- Maintain a rolling list (up to 2) of unselected tags when switching between editors
-- Message deletion [#1147](https://github.com/carlrobertoh/ProxyAI/issues/1147)
-- Code blocks containing nested backticks [#1144](https://github.com/carlrobertoh/ProxyAI/issues/1144)
-- Backtick-formatted code overflowing and going out of view [#1145](https://github.com/carlrobertoh/ProxyAI/issues/1145)
+- Проблемы производительности при подсчёте токенов
+- Проблемы темы ссылок PSI-предпросмотра
+- Обновлённый код не восстанавливался при закрытии окна «Apply»
+- Сохранение прокручиваемого списка (до 2) невыбранных тегов при переключении между редакторами
+- Удаление сообщений
+- Блоки кода с вложенными обратными кавычками
+- Выход форматированного обратными кавычками кода за границы области просмотра
 
 ## [3.6.4-241.1] - 2025-10-15
 
-### Added
+### Добавлено
 
-- GPT-5 Codex and Claude Sonnet 4.5 models (ProxyAI)
+- Модели GPT-5 Codex и Claude Sonnet 4.5 (ProxyAI)
 
 ## [3.6.3-241.1] - 2025-10-08
 
-### Added
+### Добавлено
 
-- New Inception Labs provider (BYOK) supporting all the in-built features
-- Different set of specialized apply models for ProxyAI Cloud users (`mercury-coder`, `relace` and `morph`)
+- Новый провайдер Inception Labs (BYOK), поддерживающий все встроенные функции
+- Отдельный набор специализированных моделей применения для пользователей ProxyAI Cloud (`mercury-coder`, `relace` и `morph`)
 
-### Replaced
+### Заменено
 
-- ProxyAI Next Edit `zeta` model with `mercury-coder`
+- Модель ProxyAI Next Edit `zeta` на `mercury-coder`
 
-### Fixed
+### Исправлено
 
-- Commit Message action from disappearing [#1134](https://github.com/carlrobertoh/ProxyAI/issues/1134)
-- Read access exception on GoLand [#1139](https://github.com/carlrobertoh/ProxyAI/issues/1139)
+- Пропадание действия «Сообщение коммита»
+- Исключение при чтении в GoLand
 
 ## [3.6.2-241.1] - 2025-10-03
 
-### Fixed
+### Исправлено
 
-- Unresponsive prompt textfield tags that couldn't be removed or clicked
+- Нереагирующие теги текстового поля промпта, которые нельзя было удалить или нажать
 
 ## [3.6.1-241.1] - 2025-10-03
 
-### Added
+### Добавлено
 
-- Copy-paste placeholder for prompt text field
-- Quick link navigation
-- Tooltips for input editor tags [#1109](https://github.com/carlrobertoh/ProxyAI/issues/1109)
+- Плейсхолдер вставки в текстовое поле промпта
+- Быстрая навигация по ссылкам
+- Подсказки для тегов редактора ввода
 
-### Fixed
+### Исправлено
 
-- EDIT_CODE model backward compatibility [#1129](https://github.com/carlrobertoh/ProxyAI/issues/1129)
-- Google model selection [#1111](https://github.com/carlrobertoh/ProxyAI/issues/1111)
-- Mistral autocompletion toggle [#1114](https://github.com/carlrobertoh/ProxyAI/issues/1114)
+- Обратная совместимость модели EDIT_CODE
+- Выбор моделей Google
+- Переключатель автодополнения Mistral
 
 ## [3.6.0-241.1] - 2025-09-23
 
-### Added
+### Добавлено
 
-- Inline edit (replaces the old Edit Code feature)
-- Configurable screenshot detection
-- Diagnostics tag
-- Drag-and-drop files and folders from the Project tool window [#1124](https://github.com/carlrobertoh/ProxyAI/issues/1124)
+- Inline edit (заменяет старую функцию Edit Code)
+- Настраиваемое обнаружение скриншотов
+- Тег диагностики
+- Перетаскивание файлов и папок из окна проекта
 
-### Fixed
+### Исправлено
 
-- Migrated Custom OpenAI services to use UUIDs and addressed related issues
+- Сервисы Custom OpenAI переведены на UUID и исправлены связанные проблемы
 
 ## [3.5.1-241.1] - 2025-09-03
 
-### Added
+### Добавлено
 
-- GPT-5 model support
-- Chat-based FIM code completion for Custom OpenAI providers
-- Chinese language support
+- Поддержка модели GPT-5
+- FIM-автодополнение через чат для провайдеров Custom OpenAI
+- Поддержка китайского языка
 
-### Fixed
+### Исправлено
 
-- Edit Code prompt regression issue [#1070](https://github.com/carlrobertoh/ProxyAI/issues/1070)
-- Custom OpenAI services not adhering to model selections
+- Регрессия промпта Edit Code
+- Сервисы Custom OpenAI не соблюдали выбор моделей
 
 ## [3.5.0-241.1] - 2025-07-24
 
-### Added
+### Добавлено
 
-- Qwen3 Code model for Free and Pro tiers
-- Native Mistral client support
-- New Chat History UI/UX
-- Server and build logs for llama.cpp
-- Support for model per feature
-- Support for PSI analysis (Code Analyze) of added files
-- Support for cancelling auto apply requests
+- Модель Qwen3 Code для тарифов Free и Pro
+- Нативная поддержка клиента Mistral
+- Новый интерфейс истории чата
+- Логи сервера и сборки llama.cpp
+- Поддержка отдельной модели для каждой функции
+- Поддержка PSI-анализа (Code Analyze) добавленных файлов
+- Возможность отмены запросов авто применения
 
-### Updated
+### Обновлено
 
-- OpenAI and Google model selection
+- Выбор моделей OpenAI и Google
 
-### Fixed
+### Исправлено
 
-- llama.cpp server build
+- Сборка сервера llama.cpp
 
-### Reverted
+### Возвращено
 
-- Direct auto apply when similarity threshold is met
+- Прямое авто применение при достижении порога схожести
 
 ## [3.4.4-241.1] - 2025-07-04
 
-### Added
+### Добавлено
 
-- Chat modes Ask/Edit/Agent
-- Support for conversation renaming
+- Режимы чата Ask/Edit/Agent
+- Поддержка переименования диалогов
 
-### Fixed
+### Исправлено
 
-- NPE when loading state with null conversations
-- Internal error when virtual file is invalid
-- Auto Apply logic for larger files
+- NPE при загрузке состояния с пустыми (null) диалогами
+- Внутренняя ошибка при некорректном виртуальном файле
+- Логика авто применения для больших файлов
 
 ## [3.4.3-241.1] - 2025-06-26
 
-### Added
+### Добавлено
 
-- Conversations tag support
-- Support for changing models/providers in mid-conversation
+- Поддержка тегов в диалогах
+- Поддержка смены моделей и провайдеров посреди диалога
 
-### Fixed
+### Исправлено
 
-- Issues where plugin silently connected to a wrong provider (related to a model/provider dep)
-- NPE issues with old Azure settings state
+- Случаи, когда плагин незаметно подключался к неверному провайдеру (связано с зависимостью модели/провайдера)
+- NPE с устаревшим состоянием настроек Azure
 
 ## [3.4.2-241.1] - 2025-06-06
 
-### Fixed
+### Исправлено
 
-- Compatibility issues with the latest IDEs
+- Проблемы совместимости с последними версиями IDE
 
-### Added
+### Добавлено
 
-- Global context search (users can now perform a speed search without selecting a group first)
+- Глобальный поиск по контексту (теперь можно выполнять быстрый поиск, не выбирая сначала группу)
 
 ## [3.4.1-241.1] - 2025-06-04
 
-### Fixed
+### Исправлено
 
-- Invalid line separators exception on Windows
+- Исключение из-за некорректных разделителей строк в Windows
 
 ## [3.4.0-241.1] - 2025-06-02
 
-### Added
+### Добавлено
 
-- Ability to edit files while streaming
-- Auto Apply functionality now available for every provider and model
-- Claude Sonnet 4, Sonnet 4 Thinking and Gemini Flash 2.5 models
+- Возможность редактировать файлы во время потоковой генерации
+- Функция авто применения теперь доступна для любого провайдера и модели
+- Модели Claude Sonnet 4, Sonnet 4 Thinking и Gemini Flash 2.5
 
 ## [3.3.0-241.1] - 2025-05-13
 
-### Added
+### Добавлено
 
-- Support for both Autocomplete and Next Edits
-- o4-mini model for ProxyAI provider
-- Auto-scroll down when submitting a message
-- Loading animation during output generation and several other UI improvements
+- Поддержка одновременно автодополнения и Next Edits
+- Модель o4-mini для провайдера ProxyAI
+- Автопрокрутка вниз при отправке сообщения
+- Анимация загрузки во время генерации ответа и несколько других улучшений интерфейса
 
-### Fixed
+### Исправлено
 
-- NPEs on different types of error messages in chat UI
-- Other IDE warnings/errors
+- NPE при различных типах сообщений об ошибках в интерфейсе чата
+- Прочие предупреждения и ошибки IDE
 
 ## [3.2.5-241.1] - 2025-04-30
 
-### Added
+### Добавлено
 
-- Apply changes even if the target file isn't open
-- Support for creating new files using the 'Apply Changes' action
-- Apply and Reject buttons to the diff toolbar
+- Применение изменений, даже если целевой файл не открыт
+- Поддержка создания новых файлов через действие «Применить изменения»
+- Кнопки «Применить» и «Отклонить» на панели diff
 
 ## [3.2.4-241.1] - 2025-04-23
 
-### Added
+### Добавлено
 
-- GPT-4.1 models for OpenAI provider
+- Модели GPT-4.1 для провайдера OpenAI
 
-### Fixed
+### Исправлено
 
-- Internal errors and warnings caused by recent IDE upgrade
+- Внутренние ошибки и предупреждения после недавнего обновления IDE
 
 ## [3.2.3-241.1] - 2025-04-16
 
-### Added
+### Добавлено
 
-- GPT-4.1 models for ProxyAI users 
-- Import/Export functionality for Personas
+- Модели GPT-4.1 для пользователей ProxyAI
+- Импорт и экспорт персон
 
-### Fixed
+### Исправлено
 
-- Duplicate chat referenced files
-- Several IDE warnings/errors
+- Дублирование файлов, на которые ссылается чат
+- Несколько предупреждений и ошибок IDE
 
 ## [3.2.2-241.1] - 2025-04-06
 
-### Added
+### Добавлено
 
-- Gemini 2.5 Pro model for ProxyAI users
+- Модель Gemini 2.5 Pro для пользователей ProxyAI
 
-### Fixed
+### Исправлено
 
-- SSL/TLS issues when connecting to Proxy API
-- UI issues when using images
-- Next Edits manual triggering
+- Проблемы SSL/TLS при подключении к Proxy API
+- Проблемы интерфейса при работе с изображениями
+- Ручной запуск Next Edits
 
 ## [3.2.1-241.1] - 2025-04-03
 
-### Added
+### Добавлено
 
-- Gemini 2.5 Pro (exp) model
+- Модель Gemini 2.5 Pro (exp)
 
-### Fixed
+### Исправлено
 
-- Toolwindow ID inconsistencies
-- EDT issues when reading files on submit
+- Несогласованность идентификаторов инструментального окна
+- Проблемы EDT при чтении файлов во время отправки
 
-### Removed
+### Удалено
 
-- Clear tags action from editor's context menu
+- Действие очистки тегов из контекстного меню редактора
 
 ## [3.2.0-241.1] - 2025-03-28
 
-### Added
+### Добавлено
 
-- UX/UI improvements for chat context selection (migration from old logic to editor's lookup API)
-- Shortcut key for deleting all chat tags [#946](https://github.com/carlrobertoh/ProxyAI/pull/946)
-- Custom base host support for Anthropic provider [#948](https://github.com/carlrobertoh/ProxyAI/pull/948)
-- Img support for Claude 3.7 Sonnet (CodeGPT)
+- Улучшения UX/UI выбора контекста в чате (переход со старой логики на lookup API редактора)
+- Сочетание клавиш для удаления всех тегов чата
+- Поддержка собственного базового хоста для провайдера Anthropic
+- Поддержка изображений для Claude 3.7 Sonnet (CodeGPT)
 
 ## [3.1.1-241.1] - 2025-03-24
 
-### Added
+### Добавлено
 
-- Re-add logic to include the active editor selection when creating a new chat
+- Возвращена логика включения текущего выделения редактора при создании нового чата
 
-### Fixed
+### Исправлено
 
-- Custom OpenAI settings UI [#938](https://github.com/carlrobertoh/ProxyAI/pull/938)
-- Suggestions popup positioning and tag panel styling [#934](https://github.com/carlrobertoh/ProxyAI/pull/934)
-- Typo in Rubber Duck persona [#892](https://github.com/carlrobertoh/ProxyAI/pull/892)
-- Prompts configuration [#933](https://github.com/carlrobertoh/ProxyAI/pull/933)
+- Интерфейс настроек Custom OpenAI
+- Позиционирование всплывающего списка подсказок и стиль панели тегов
+- Опечатка в персоне Rubber Duck
+- Конфигурация промптов
 
 ## [3.1.0-241.1] - 2025-03-20
 
-### Added
+### Добавлено
 
-- Support for multi-line edits (replaces the old Code Assistant logic)
-- Popup menu with close actions and other UX improvements for chat tags
-- Support for importing and exporting Custom OpenAI settings [#921](https://github.com/carlrobertoh/ProxyAI/pull/921)
-- Dependency structure analyser for chat (Kotlin) [#897](https://github.com/carlrobertoh/ProxyAI/pull/897)
+- Поддержка многострочных правок (заменяет старую логику Code Assistant)
+- Всплывающее меню с действиями закрытия и другие улучшения UX для тегов чата
+- Поддержка импорта и экспорта настроек Custom OpenAI
+- Анализатор структуры зависимостей для чата (Kotlin)
 
 ## [3.0.0-241.1] - 2025-03-04
 
-### Rebranding
+### Ребрендинг
 
 - CodeGPT -> ProxyAI
 
 ## [2.16.4-241.1] - 2025-02-25
 
-### Added
+### Добавлено
 
-- Claude 3.7 Sonnet model (CodeGPT)
+- Модель Claude 3.7 Sonnet (CodeGPT)
 
 ## [2.16.3-241.1] - 2025-02-11
 
-### Added
+### Добавлено
 
-- Support for latest gemini models [#860](https://github.com/carlrobertoh/CodeGPT/issues/860)
-- Option to configure multiple Custom OpenAI providers [#859](https://github.com/carlrobertoh/CodeGPT/issues/859)
+- Поддержка последних моделей Gemini
+- Возможность настраивать несколько провайдеров Custom OpenAI
 
-### Fixed
+### Исправлено
 
-- Statusbar spinner when request fails
-- Do not include duplicate context files
-- Send editor's content when files are unsaved [#871](https://github.com/carlrobertoh/CodeGPT/issues/871)
+- Индикатор в статус-баре при неудачном запросе
+- Дублирование файлов контекста
+- Отправка содержимого редактора, если файлы не сохранены
 
 ## [2.16.2-241.1] - 2025-02-06
 
-### Fixed
+### Исправлено
 
-- Tool window initialization race condition [#856](https://github.com/carlrobertoh/CodeGPT/issues/856)
-- Invalid OpenAI model state [#842](https://github.com/carlrobertoh/CodeGPT/issues/842)
-- Tag panel vertical alignment using GridBagLayout [#857](https://github.com/carlrobertoh/CodeGPT/issues/857)
+- Состояние гонки при инициализации инструментального окна
+- Некорректное состояние модели OpenAI
+- Вертикальное выравнивание панели тегов с помощью GridBagLayout
 
 ## [2.16.1-241.1] - 2025-02-04
 
-### Added
+### Добавлено
 
-- `o3-mini` model (CodeGPT, OpenAI)
-- Support for code editing and commit message generation with Deepseek R1 model [#835](https://github.com/carlrobertoh/CodeGPT/issues/835)
-- Kotlin dependency analyzer for code completions [#829](https://github.com/carlrobertoh/CodeGPT/pull/829)
-- Status toolbar completion progress for all core actions
-- Support for disabling system prompts
-- Avatar images for registered CodeGPT users
+- Модель `o3-mini` (CodeGPT, OpenAI)
+- Поддержка редактирования кода и генерации сообщений коммитов с моделью Deepseek R1
+- Анализатор зависимостей Kotlin для автодополнения
+- Прогресс выполнения в статус-панели для всех основных действий
+- Поддержка отключения системных промптов
+- Аватары для зарегистрированных пользователей CodeGPT
 
-### Fixed
+### Исправлено
 
-- Tool window content initialization anomalies
-- Deepseek R1 thought process parsing
-- Missing selection in final prompt [#844](https://github.com/carlrobertoh/CodeGPT/issues/844)
+- Аномалии инициализации содержимого инструментального окна
+- Разбор цепочки размышлений Deepseek R1
+- Отсутствие выделения в итоговом промпте
 
 ## [2.16.0-241.1] - 2025-01-28
 
-### Added
+### Добавлено
 
-- DeepSeek V3 and R1 models (CodeGPT, Ollama and llama.cpp)
-- New 'Include Current Changes' chat action
+- Модели DeepSeek V3 и R1 (CodeGPT, Ollama и llama.cpp)
+- Новое действие чата «Включить текущие изменения»
 
-### Improved
+### Улучшено
 
-- Chat text input actions UI/UX
+- UX/UI действий ввода текста чата
 
 ## [2.15.2-241.1] - 2025-01-13
 
-### Added
+### Добавлено
 
-- Example code assistant guideline in the prompt.
-- Support for opening all code assistant changes in full mode.
-- Additional commit dialog actions:
-  - Generate Message (no functional changes).
-  - Generate Message with Additional Input: Adds support for additional input in the prompt.
-  - Review Changes: Creates a new chat session and asks CodeGPT to review your changes and suggest improvements.
+- Пример рекомендаций code assistant в промпте.
+- Поддержка открытия всех изменений code assistant в полном режиме.
+- Дополнительные действия диалога коммита:
+  - «Сгенерировать сообщение» (без функциональных изменений).
+  - «Сгенерировать сообщение с дополнительным вводом»: добавляет поддержку дополнительного ввода в промпт.
+  - «Просмотр изменений»: создаёт новую сессию чата и просит CodeGPT проверить изменения и предложить улучшения.
 
-### Fixed
+### Исправлено
 
-- Inconsistencies in the model combobox title when changing between tabs [#814](https://github.com/carlrobertoh/CodeGPT/issues/814).
+- Несогласованность заголовка выпадающего списка моделей при переключении между вкладками.
 
 ## [2.15.1-241.1] - 2025-01-07
 
-### Added
+### Добавлено
 
-- Code Assistant predictions for Paste action
-- Prioritization and ordering of predictions closest to cursor position
+- Предсказания Code Assistant для действия вставки
+- Приоритизация и упорядочивание предсказаний по близости к позиции курсора
 
-### Fixed
+### Исправлено
 
-- Code Assistant custom accept shortcut and missing keymap labels
+- Пользовательское сочетание клавиш принятия Code Assistant и отсутствующие подписи в раскладке клавиш
 
 ## [2.15.0-241.1] - 2024-12-30
 
-### Added
+### Добавлено
 
-- Code Assistant: A new feature that suggests edits throughout the file [[Read More](https://www.codegpt.ee/blog/introducing-code-assistant)]
-- 'Include Open Files' chat action item [#796](https://github.com/carlrobertoh/CodeGPT/issues/796)
+- Code Assistant: новая функция, предлагающая правки по всему файлу
+- Пункт действия чата «Включить открытые файлы»
 
 ## [2.14.3-241.1] - 2024-12-17
 
-### Added
+### Добавлено
 
-- Support for copying user and response messages in their original format [#791](https://github.com/carlrobertoh/CodeGPT/issues/791)
-- Right-click popup menu for response messages
+- Поддержка копирования сообщений пользователя и ответов в исходном формате
+- Контекстное меню по правому клику для ответов
 
-### Fixed
+### Исправлено
 
-- Escaped code response characters [#169](https://github.com/carlrobertoh/CodeGPT/issues/169), [#437](https://github.com/carlrobertoh/CodeGPT/issues/437)
-- Model value change for empty conversations
-- Order of Custom OpenAI applied settings [#797](https://github.com/carlrobertoh/CodeGPT/issues/797)
+- Экранированные символы в ответах с кодом
+- Изменение значения модели для пустых диалогов
+- Порядок применения настроек Custom OpenAI
 
 ## [2.14.2-241.1] - 2024-12-12
 
-### Added
+### Добавлено
 
-- Partial code completion acceptance
+- Частичное принятие автодополнения
 
 ## [2.14.1-241.1] - 2024-12-06
 
-### Fixed
+### Исправлено
 
-- Response streaming for o1 models
-- IDE error caused by credential validation in EDT
-- Submission handling when current response is ongoing
+- Потоковая передача ответов для моделей o1
+- Ошибка IDE из-за валидации учётных данных в EDT
+- Обработка отправки, когда текущий ответ ещё генерируется
 
 ## [2.14.0-241.1] - 2024-12-04
 
-### Added
+### Добавлено
 
-- Support for multi-line code completions
-- Recent Qwen 2.5 Coder models (llama.cpp)
-- Codestral as default code model (CodeGPT)
+- Поддержка многострочного автодополнения кода
+- Недавние модели Qwen 2.5 Coder (llama.cpp)
+- Codestral как модель кода по умолчанию (CodeGPT)
 
-### Fixed
+### Исправлено
 
-- NPE caused by lookup element sorter
+- NPE из-за сортировки элементов lookup
 
-### Removed
+### Удалено
 
-- StarCoder 7B model (CodeGPT)
+- Модель StarCoder 7B (CodeGPT)
 
 ## [2.13.1-241.1] - 2024-11-27
 
-### Fixed
+### Исправлено
 
-- NPE when using IDE internal completions [#777](https://github.com/carlrobertoh/CodeGPT/issues/777)
-- Inline completion triggering when editor has active lookup
+- NPE при использовании внутреннего автодополнения IDE
+- Срабатывание встроенного автодополнения при активном lookup редактора
 
 ## [2.13.0-241.1] - 2024-11-25
 
-### Added
+### Добавлено
 
-- Single standalone view for prompt configuration
-- Codestral model for code completion (CodeGPT)
+- Единое отдельное окно конфигурации промптов
+- Модель Codestral для автодополнения кода (CodeGPT)
 
-### Fixed
+### Исправлено
 
-- Git diff logic for commit message generation
+- Логика git diff для генерации сообщений коммитов
 
 ## [2.12.5-241.1] - 2024-11-18
 
-### Added
+### Добавлено
 
-- Option to explain commits from VCS log tree [#688](https://github.com/carlrobertoh/CodeGPT/issues/688)
+- Возможность объяснять коммиты из дерева журнала VCS
 
-### Fixed
+### Исправлено
 
-- Chat response streaming for messages received faster than polling rate [#757](https://github.com/carlrobertoh/CodeGPT/issues/757)
+- Потоковая передача ответов чата для сообщений, приходящих быстрее опроса
 
-### Improved
+### Улучшено
 
-- Default CodeGPT prompt instructions
+- Инструкции стандартного промпта CodeGPT
 
 ## [2.12.4-241.1] - 2024-11-14
 
-### Added
+### Добавлено
 
-- Qwen 2.5 Coder model for chat and code completion (CodeGPT)
+- Модель Qwen 2.5 Coder для чата и автодополнения (CodeGPT)
 
-### Fixed
+### Исправлено
 
-- Image popup notification condition fix [#711](https://github.com/carlrobertoh/CodeGPT/issues/711) 
+- Условие всплывающего уведомления об изображениях
 
-### Improved
+### Улучшено
 
-- Code completion user experience
-  - Display and apply completions line by line
-  - Make suggestion available as soon as new line is available
-  - Add logic for whitespace adjustments
-  - Post-insertion logic, i.e., move cursor to the beginning of next completion
+- Пользовательский опыт автодополнения кода
+  - Отображение и применение подсказок построчно
+  - Доступность подсказки при появлении новой строки
+  - Логика корректировки пробелов
+  - Логика после вставки — перемещение курсора к началу следующего варианта
 
 ## [2.12.3-241.1] - 2024-11-07
 
-### Fixed
+### Исправлено
 
-- Files not persisting between messages in same session
+- Файлы не сохранялись между сообщениями в одной сессии
 
 ## [2.12.2-241.1] - 2024-11-04
 
-### Fixed
+### Исправлено
 
-- Ollama chat completion streaming [#744](https://github.com/carlrobertoh/CodeGPT/issues/744)
-- Non-stream chat completions error handling (CodeGPT, OpenAI) [#746](https://github.com/carlrobertoh/CodeGPT/issues/746)
-- Prompt text component height issues [#747](https://github.com/carlrobertoh/CodeGPT/issues/747)
-- Endless loading when persona name or instructions are null [#748](https://github.com/carlrobertoh/CodeGPT/issues/748)
+- Потоковая передача ответов Ollama
+- Обработка ошибок не-потоковых ответов чата (CodeGPT, OpenAI)
+- Проблемы высоты компонента текста промпта
+- Бесконечная загрузка, когда имя или инструкции персоны равны null
 
 ## [2.12.1-241.1] - 2024-11-01
 
-### Added
+### Добавлено
 
-- Gemini 1.5 Pro model (CodeGPT)
+- Модель Gemini 1.5 Pro (CodeGPT)
 
-### Fixed
+### Исправлено
 
-- Code completion state when session contains active completion
+- Состояние автодополнения, когда в сессии есть активное дополнение
 
-### Removed
+### Удалено
 
-- StarCoder 16B model (CodeGPT)
+- Модель StarCoder 16B (CodeGPT)
 
 ## [2.12.0-241.1] - 2024-10-29
 
-### Added
+### Добавлено
 
-- 'Auto Apply' feature for instant AI-suggested code updates [#743](https://github.com/carlrobertoh/CodeGPT/issues/743) (CodeGPT)
+- Функция «Авто применение» для мгновенных предложений кода от ИИ (CodeGPT)
 
-### Fixed
+### Исправлено
 
-- Code completion enabled/disabled state
-- Total token calculation for highlighted texts
+- Состояние включения/отключения автодополнения кода
+- Подсчёт общего числа токенов для выделенных текстов
 
 ## [2.11.7-241.1] - 2024-10-18
 
-### Fixed
+### Исправлено
 
-- Edit Code request building [#737](https://github.com/carlrobertoh/CodeGPT/issues/737) (OpenAI)
-- Chat UI performance issues
-- Minor issues related to git repository lookup
+- Построение запроса Edit Code (OpenAI)
+- Проблемы производительности интерфейса чата
+- Мелкие проблемы, связанные с поиском git-репозитория
 
 ## [2.11.6-241.1] - 2024-10-15
 
-### Fixed
+### Исправлено
 
-- High CPU usage [#716](https://github.com/carlrobertoh/CodeGPT/issues/716)
-- NPE on suggestion actions when no files are opened in editor [#725](https://github.com/carlrobertoh/CodeGPT/issues/725)
-- Inconsistent text rendering in the chat tool window
+- Высокая загрузка CPU
+- NPE в действиях подсказок, когда в редакторе не открыто ни одного файла
+- Несогласованная отрисовка текста в инструментальном окне чата
 
 ## [2.11.5-241.1] - 2024-10-10
 
-### Added
+### Добавлено
 
-- Support high context limits (up to 200k tokens) via RAG when chatting with files (CodeGPT)
-- Gemini 1.5 Pro model (Google)
-- Legacy response support for text completions in code completions (Custom OpenAI)
+- Поддержка больших лимитов контекста (до 200 тыс. токенов) через RAG при чате с файлами (CodeGPT)
+- Модель Gemini 1.5 Pro (Google)
+- Поддержка устаревших ответов для текстового автодополнения в code completions (Custom OpenAI)
 
-### Fixed
+### Исправлено
 
-- Chat UI threading issues [#730](https://github.com/carlrobertoh/CodeGPT/issues/730)
+- Проблемы с потоками в интерфейсе чата
 
 ## [2.11.4-241.1] - 2024-10-01
 
-### Added
+### Добавлено
 
-- Qwen 2.5 (72B) and o1 models (CodeGPT, OpenAI)
-- Free limited access to SOTA models (CodeGPT)
+- Модели Qwen 2.5 (72B) и o1 (CodeGPT, OpenAI)
+- Бесплатный ограниченный доступ к передовым моделям (CodeGPT)
 
 ## [2.11.3-241.1] - 2024-09-25
 
-### Fixed
+### Исправлено
 
-- Anthropic (Claude) chat requests [#707](https://github.com/carlrobertoh/CodeGPT/issues/707)
+- Запросы чата Anthropic (Claude)
 
 ## [2.11.2-223] - 2024-09-24
 
-### Added
+### Добавлено
 
-- Edit Code and Name Suggestions feature support for all providers
-- Qwen 2.5 Coder models and prompt templates
+- Поддержка функций Edit Code и подсказок имён для всех провайдеров
+- Модели Qwen 2.5 Coder и шаблоны промптов
 
-### Fixed
+### Исправлено
 
-- Model popup submenu auto-hover [#681](https://github.com/carlrobertoh/CodeGPT/issues/681)
-- Prompt text field newline creation [#694](https://github.com/carlrobertoh/CodeGPT/issues/694)
-- Prompt text field theme issues [#701](https://github.com/carlrobertoh/CodeGPT/issues/701)
+- Автонаведение подменю выбора модели
+- Создание новой строки в текстовом поле промпта
+- Проблемы темы текстового поля промпта
 
 ## [2.11.1-223] - 2024-09-12
 
-### Added
+### Добавлено
 
-- Git history referencing in prompts
-- Quick code snippet referencing in prompts [#690](https://github.com/carlrobertoh/CodeGPT/issues/690)
-- Name suggestions for languages other than Java [#615](https://github.com/carlrobertoh/CodeGPT/issues/615)
+- Ссылки на историю git в промптах
+- Быстрая ссылка на фрагмент кода в промптах
+- Подсказки имён для языков кроме Java
 
-### Fixed
+### Исправлено
 
-- Prompt text field persona suggestions [#685](https://github.com/carlrobertoh/CodeGPT/issues/685)
-- Text field autofocus when opening the chat toolwindow [#691](https://github.com/carlrobertoh/CodeGPT/issues/691)
-- Git commit dialog selected changes not being included in diff
-- Ollama server host configuration overriding [#684](https://github.com/carlrobertoh/CodeGPT/issues/684)
+- Подсказки персон в текстовом поле промпта
+- Автофокус текстового поля при открытии инструментального окна чата
+- Выбранные изменения диалога коммита не попадали в diff
+- Перезапись настройки хоста сервера Ollama
 
-### Improved
+### Улучшено
 
-- Model combobox menu UI/UX by extracting the providers into standalone subgroups [#681](https://github.com/carlrobertoh/CodeGPT/pull/681)
-- Prompt text field inlay rendering
+- UI/UX выпадающего меню выбора модели за счёт выноса провайдеров в отдельные подгруппы
+- Отрисовка инлеев текстового поля промпта
 
 ## [2.11.0-223] - 2024-09-05
 
-### Added
+### Добавлено
 
-- Multiple tool window editor actions for generated code:
-  - Direct apply: Directly replaces the highlighted code in the main editor with the generated code
-  - Compare with Original: Opens a diff view to compare the generated code with the highlighted code
-  - Insert at Caret: Inserts the generated code at the exact location of the caret in the main editor
-- Vision support for Azure models
-- General improvements to code completions, including:
-    - Proper streaming support
-    - Git context integration
+- Несколько действий редактора инструментального окна для сгенерированного кода:
+  - Прямое применение: сразу заменяет выделенный код в основном редакторе сгенерированным
+  - Сравнить с оригиналом: открывает diff для сравнения сгенерированного кода с выделенным
+  - Вставить у курсора: вставляет сгенерированный код точно в позицию курсора основного редактора
+- Поддержка изображений (vision) для моделей Azure
+- Общие улучшения автодополнения, включая:
+    - Корректную поддержку потоковой передачи
+    - Интеграцию с контекстом git
 
-### Fixed
+### Исправлено
 
-- Prompt text field background transparency issues
-- OpenRouter default template for custom OpenAI provider
-- Ollama streaming requests
+- Проблемы прозрачности фона текстового поля промпта
+- Стандартный шаблон OpenRouter для провайдера Custom OpenAI
+- Потоковые запросы Ollama
 
 ## [2.10.2-223] - 2024-08-23
 
-### Added
+### Добавлено
 
-- Progress display for web docs
+- Отображение прогресса для веб-документации
 
-### Fixed
+### Исправлено
 
-- Code completion prompt creation from placeholders
-- Prompt text field inlay offset and up/down key events
+- Создание промпта автодополнения из плейсхолдеров
+- Смещение инлеев текстового поля промпта и события клавиш вверх/вниз
 
 ## [2.10.1-223] - 2024-08-20
 
-### Fixed
+### Исправлено
 
-- Codestral Infill templates for code completion in llama.cpp [#667](https://github.com/carlrobertoh/CodeGPT/pull/667)
+- Шаблоны Codestral Infill для автодополнения в llama.cpp
 
 ## [2.10.0-223] - 2024-08-19
 
-### Added
+### Добавлено
 
-- Web documentation support [#650](https://github.com/carlrobertoh/CodeGPT/pull/650)
-- Improved user prompt text field component [#665](https://github.com/carlrobertoh/CodeGPT/pull/665)
-    - Spellchecking
-    - Auto-enclosing brackets, quotes, etc.
-    - Removable suggestion action inlays
-    - Context menu for copy-pasting, and more
-- DeepSeek Coder V2 model for CodeGPT users
-- Image support for Custom OpenAI-compatible providers
+- Поддержка веб-документации
+- Улучшенный компонент текстового поля пользовательского промпта
+    - Проверка орфографии
+    - Автозакрытие скобок, кавычек и т. п.
+    - Удаляемые инлеи действий-подсказок
+    - Контекстное меню для копирования/вставки и другое
+- Модель DeepSeek Coder V2 для пользователей CodeGPT
+- Поддержка изображений для OpenAI-совместимых провайдеров
 
-### Fixed
+### Исправлено
 
-- IDE freezes caused by long running file search queries [#652](https://github.com/carlrobertoh/CodeGPT/pull/652)
+- Зависания IDE из-за долгих запросов поиска файлов
 
 ## [2.9.0-223] - 2024-08-03
 
-### Added
+### Добавлено
 
-- **Web search support** - available only through the CodeGPT provider [#641](https://github.com/carlrobertoh/CodeGPT/pull/641)
-- **Customizable Personas** - a quick way to define and switch between different system prompts. Initial release comes with over 600 pre-defined prompts. [#638](https://github.com/carlrobertoh/CodeGPT/pull/638)
+- **Поддержка веб-поиска** — доступна только через провайдера CodeGPT
+- **Настраиваемые персоны** — быстрый способ задавать и переключать разные системные промпты. Первый выпуск включает более 600 готовых промптов.
 
-### Other Improvements
+### Прочие улучшения
 
-- The textbox suggestions popover now offers better usability, making it easier and quicker to add additional context to your session for more accurate responses.
-- Support for attaching folders, allowing all files within the folder to be added to your current chat session.
-- Optimized the chat user interface for better performance. We noticed that for faster models, the inference speed didn't match what was being rendered on the screen.
+- Всплывающее окно подсказок текстового поля стало удобнее — добавлять доп. контекст в сессию для более точных ответов теперь проще и быстрее.
+- Поддержка прикрепления папок: все файлы папки добавляются в текущую сессию чата.
+- Оптимизирован интерфейс чата. Мы заметили, что для быстрых моделей скорость инференса не совпадала с тем, что отображалось на экране.
 
 ## [2.8.5-223] - 2024-07-24
 
-### Added
+### Добавлено
 
-- **Llama 3.1 405B** model for CodeGPT Individual plan users
+- Модель **Llama 3.1 405B** для пользователей тарифа CodeGPT Individual
 
-### Fixed
+### Исправлено
 
-- Wrong line separators exception during code completion [(#637)](https://github.com/carlrobertoh/CodeGPT/issues/637)
+- Исключение из-за неверных разделителей строк при автодополнении кода
 
 ## [2.8.4-223] - 2024-07-19
 
-### Added
+### Добавлено
 
-- GPT-4o mini model (**free** with [our hosted service](https://www.codegpt.ee/#pricing))
-- New UI/UX design for the toolwindow's user input component
-- Support for searching for and attaching files in the textarea popover when the '@' key is used
+- Модель GPT-4o mini (**бесплатно** с нашим хостинговым сервисом)
+- Новый дизайн UI/UX компонента ввода пользователя в инструментальном окне
+- Поддержка поиска и прикрепления файлов во всплывающем окне текстовой области по нажатию клавиши `@`
 
-### Fixed
+### Исправлено
 
-- Numeric values in Custom providers' headers section ([#619](https://github.com/carlrobertoh/CodeGPT/issues/619))
-- Ollama settings sync ([#616](https://github.com/carlrobertoh/CodeGPT/issues/616))
+- Числовые значения в разделе заголовков Custom-провайдеров
+- Синхронизация настроек Ollama
 
 ## [2.8.3-223] - 2024-07-15
 
-### Added
+### Добавлено
 
-- Enter key shortcut for Fast Edit submission (#602)
+- Сочетание клавиш Enter для отправки быстрого редактирования (Fast Edit)
 
-### Fixed
+### Исправлено
 
-- Ollama form combobox state (#606)
-- Replace code behaviour (#614)
-- Wrong line separators on Windows (#605)
+- Состояние выпадающего списка формы Ollama
+- Поведение замены кода
+- Неверные разделители строк в Windows
 
 ## [2.8.2-233] - 2024-07-01
 
-### Added
+### Добавлено
 
-- Fast Code Edits [#601](https://github.com/carlrobertoh/CodeGPT/pull/601)
+- Быстрое редактирование кода (Fast Code Edits)
 
-### Fixed
+### Исправлено
 
-- Chat toolwindow autoscroller issues
-- Wrong line separators on Windows machine
+- Проблемы автопрокрутки инструментального окна чата
+- Неверные разделители строк в Windows
 
-### Removed
+### Удалено
 
-- You.com provider support
+- Поддержка провайдера You.com
 
 ## [2.8.1-223] - 2024-06-21
 
-### Added
+### Добавлено
 
-- Claude 3.5 Sonnet model (CodeGPT)
-- Additional `maxTokens`, `temperature` and `apiKey` fields (Ollama)
+- Модель Claude 3.5 Sonnet (CodeGPT)
+- Дополнительные поля `maxTokens`, `temperature` и `apiKey` (Ollama)
 
-### Fixed
+### Исправлено
 
-- Model re-selection after refresh (Ollama)
-- Commit message placeholders
+- Повторный выбор модели после обновления (Ollama)
+- Плейсхолдеры сообщения коммита
 
 ## [2.8.0-223] - 2024-06-06
 
-### Added
+### Добавлено
 
-- OpenAI and Anthropic models for CodeGPT subscribed users
-- Support Stable Code Instruct 3B (#552)
-- Support Phi-3 Medium 128K (#577)
-- Support Codestral 22B 32K (#587)
-- Add field for environment variables for Llama server (#550)
-- Add OpenRouter service template (#581)
+- Модели OpenAI и Anthropic для подписчиков CodeGPT
+- Поддержка Stable Code Instruct 3B
+- Поддержка Phi-3 Medium 128K
+- Поддержка Codestral 22B 32K
+- Поле для переменных окружения сервера Llama
+- Шаблон сервиса OpenRouter
 
-### Fixed
+### Исправлено
 
-- Remove trailing slashes from URL text fields (#579)
-- Disable code completions by default
+- Удаление завершающих слэшей из полей URL
+- Автодополнение кода отключено по умолчанию
 
 ## [2.7.1-223] - 2024-05-15
 
-### Fixed
+### Исправлено
 
-- Backward compatibility issues on plugin updates (#551)
+- Проблемы обратной совместимости при обновлении плагина
 
-### Added
+### Добавлено
 
-- Display a model name when starting the llama.cpp server (#546)
+- Отображение имени модели при запуске сервера llama.cpp
 
 ## [2.7.0-223] - 2024-05-14
 
-### Added
+### Добавлено
 
-- Three new providers - **Ollama**, **Google** and **CodeGPT** 🚀🚀🚀
-- OpenAI GPT-4o model (#547)
-- New provider configuration user interface (#538)
-- Support Phi-3 Mini, CodeGemma and CodeQwen1.5 models (#516, #524, #525, #527)
-- Llama 3 download sizes (#498)
-- Mistral AI service template (#532)
-- Support for starting/stopping llama.cpp server from statusbar (#544)
+- Три новых провайдера — **Ollama**, **Google** и **CodeGPT**
+- Модель OpenAI GPT-4o
+- Новый интерфейс конфигурации провайдера
+- Поддержка моделей Phi-3 Mini, CodeGemma и CodeQwen1.5
+- Размеры загрузки Llama 3
+- Шаблон сервиса Mistral AI
+- Поддержка запуска/остановки сервера llama.cpp из статус-бара
 
-### Fixed
+### Исправлено
 
-- Commit message generation for Custom OpenAI services (#496)
-- NPE when using unsupported model for code completions (#499)
-- Editor Actions configuration UI issues (#518)
-- IDE error caused by Git4Idea dependency (#526)
-- Custom Service test connection (#531)
-- UI issues around llama.cpp provider configuration (#543, #529)
+- Генерация сообщений коммитов для сервисов Custom OpenAI
+- NPE при использовании неподдерживаемой модели для автодополнения
+- Проблемы интерфейса настройки действий редактора
+- Ошибка IDE из-за зависимости Git4Idea
+- Проверка соединения с Custom Service
+- Проблемы интерфейса настройки провайдера llama.cpp
 
-### Removed
+### Удалено
 
-- `max_tokens` configuration for code completions (will be handled internally)
+- Настройка `max_tokens` для автодополнения (обрабатывается внутренне)
 
 ## [2.6.3-223] - 2024-04-22
 
-### Added
+### Добавлено
 
-- Support for Llama 3 model via llama.cpp port (#479)
-- Code completion for "Custom OpenAI Service" (#476)
-- Support for configuring llama.cpp server build parameters (#481)
-- "Include file in context" to editor context menu (#475)
-- Support for placeholders in the commit message system prompt (#458)
+- Поддержка модели Llama 3 через порт llama.cpp
+- Автодополнение кода для «Custom OpenAI Service»
+- Поддержка настройки параметров сборки сервера llama.cpp
+- «Включить файл в контекст» в контекстном меню редактора
+- Поддержка плейсхолдеров в системном промпте сообщения коммита
 
-### Fixed
+### Исправлено
 
-- High CPU usage during new files check (#474)
-- Persistence of credentials back into the PasswordSafe (#465)
+- Высокая загрузка CPU при проверке новых файлов
+- Сохранение учётных данных обратно в PasswordSafe
 
 ## [2.6.2-222] - 2024-04-15
 
-### Fixed
+### Исправлено
 
-- Text rendering anomalies upon streaming
+- Аномалии отрисовки текста при потоковой передаче
 
 ## [2.6.1-222] - 2024-04-12
 
-### Fixed
+### Исправлено
 
-- EncodingManager error handling for invalid inputs (#444)
-- Initial default values for `checkForPluginUpdatesCheckBox` and `checkForNewScreenshotsCheckBox` (#446)
-- Random IDE crashes caused by tree-sitter (#452, #446)
-- Azure base url creation (#449)
+- Обработка ошибок EncodingManager при неверном вводе
+- Начальные значения по умолчанию для `checkForPluginUpdatesCheckBox` и `checkForNewScreenshotsCheckBox`
+- Случайные падения IDE из-за tree-sitter
+- Формирование базового URL Azure
 
 ## [2.6.0-222] - 2024-04-10
 
-### Added
+### Добавлено
 
-- Vision support (image understanding) for OpenAI GPT-4 and Anthropic Claude models
-- Total token panel for all providers
-- Autofocus for UserTextArea when the tool window is visible
+- Поддержка изображений (vision) для моделей OpenAI GPT-4 и Anthropic Claude
+- Панель общего числа токенов для всех провайдеров
+- Автофокус UserTextArea, когда инструментальное окно видимо
 
-### Fixed
+### Исправлено
 
-- Git commit message generation
-- Error when adding a single file to the context
-- Several IntelliJ platform warnings
+- Генерация сообщения коммита git
+- Ошибка при добавлении одного файла в контекст
+- Несколько предупреждений платформы IntelliJ
 
-### Removed
+### Удалено
 
-- Azure custom configuration (use OpenAI-compatible service to override the default configuration)
+- Кастомная конфигурация Azure (используйте OpenAI-совместимый сервис для переопределения конфигурации по умолчанию)
 
 ## [2.5.1] - 2024-03-14
 
-### Added
+### Добавлено
 
-- Support for You Pro modes
-- Basic post-processing for code completions
-- Code completion feature toggle keyboard-shortcut
-- Support for git commit message generation with Custom OpenAI and Anthropic services
+- Поддержка режимов You Pro
+- Базовая пост-обработка автодополнения кода
+- Сочетание клавиш переключения автодополнения
+- Поддержка генерации сообщений коммитов с сервисами Custom OpenAI и Anthropic
 
-### Fixed
+### Исправлено
 
-- Several IntelliJ platform warnings
+- Несколько предупреждений платформы IntelliJ
 
-### Changed
+### Изменено
 
-- Supported minimum IDE build from 213 to 222
+- Минимальная поддерживаемая сборка IDE поднята с 213 до 222
 
 ## [2.5.0] - 2024-03-06
 
-### Added
+### Добавлено
 
-- Support for Anthropic Claude service
+- Поддержка сервиса Anthropic Claude
 
-### Fixed
+### Исправлено
 
-- `IndexOutOfBoundsException` for Azure completions
+- `IndexOutOfBoundsException` при автодополнении Azure
 
 ## [2.4.0] - 2024-02-26
 
-### Added
+### Добавлено
 
-- Support for custom OpenAI-compatible service (#383)
-- Llama cpp for generation of git commit message (#380)
-- Remote server settings for Windows + Mixtral Instruct template (#378)
+- Поддержка кастомного OpenAI-совместимого сервиса
+- Llama cpp для генерации сообщения коммита
+- Настройки удалённого сервера для Windows + шаблон Mixtral Instruct
 
-### Fixed
+### Исправлено
 
-- Proxy settings for azure client (#382)
+- Настройки прокси для клиента Azure
 
 ## [2.3.1] - 2024-02-19
 
-### Added
+### Добавлено
 
-- Support for custom OpenAI model configuration (#250)
+- Поддержка конфигурации кастомной модели OpenAI
 
-### Fixed
+### Исправлено
 
-- General Settings isModified state
-- Azure service credential condition (#375)
-- Caret offset location upon document changes (#367)
+- Состояние isModified общих настроек
+- Условие учётных данных сервиса Azure
+- Позиция смещения курсора при изменениях документа
 
 ## [2.3.0] - 2024-02-14
 
-### Added
+### Добавлено
 
-- Support for autocompletion (disabled by default)
-- Support for auto resolving compilation errors
+- Поддержка автодополнения (отключено по умолчанию)
+- Поддержка автоматического устранения ошибок компиляции
 
-### Replaced
+### Заменено
 
-- OpenAI chat models with the most recent ones
-- CodeGPT header key
+- Модели чата OpenAI на самые актуальные
+- Заголовочный ключ CodeGPT
 
 ## [2.2.12] - 2023-12-21
 
-### Added
+### Добавлено
 
-- Support for extended request parameters for llama.cpp
+- Поддержка расширенных параметров запроса для llama.cpp
 
 ## [2.2.11] - 2023-12-14
 
-### Added
+### Добавлено
 
-- Support for chatting with multiple files
-- Support for generating commit messages and method names with Azure service
+- Поддержка чата с несколькими файлами
+- Поддержка генерации сообщений коммитов и имён методов с сервисом Azure
 
 ## [2.2.10] - 2023-12-12
 
-### Added
+### Добавлено
 
-- Configurable commit-message system prompt
+- Настраиваемый системный промпт сообщения коммита
 
-### Fixed
+### Исправлено
 
-- Redundant chat tab creation on provider/model change
-- Azure bas host and path overriding
+- Лишнее создание вкладки чата при смене провайдера/модели
+- Перезапись базового хоста и пути Azure
 
 ## [2.2.9] - 2023-12-04
 
-### Added
+### Добавлено
 
-- IDE notification on new plugin versions
+- Уведомление IDE о новых версиях плагина
 
-### Fixed
+### Исправлено
 
-- LLaMA settings state on server failure
+- Состояние настроек LLaMA при сбое сервера
 
-### Improved
+### Улучшено
 
-- LLaMA server logging
+- Логирование сервера LLaMA
 
 ## [2.2.8] - 2023-12-01
 
-### Fixed
+### Исправлено
 
-- UI concurrency issues (run completion events on EDT)
+- Проблемы параллелизма интерфейса (события завершения выполняются в EDT)
 
 ## [2.2.7] - 2023-11-30
 
-### Fixed
+### Исправлено
 
-- LLaMA server boot up when additional params are not set
+- Запуск сервера LLaMA, когда дополнительные параметры не заданы
 
 ## [2.2.6] - 2023-11-27
 
-### Added
+### Добавлено
 
-- Support for automatic code formatting (#262)
-- Support for additional command-line params for the llama server startup process
-- Support for changing between different provides/models in the chat window (#227)
-- Deepseek coder instruct models
+- Поддержка автоматического форматирования кода
+- Поддержка дополнительных параметров командной строки при запуске сервера llama
+- Поддержка смены провайдеров/моделей в окне чата
+- Инструктивные модели Deepseek coder
 
-### Fixed
+### Исправлено
 
-- Git commit message generation based on the actual user selected/checked files (#291)
+- Генерация сообщения коммита на основе реально выбранных/отмеченных пользователем файлов
 
-### Improved
+### Улучшено
 
-- Toolwindow Chat UI
+- Интерфейс чата в инструментальном окне
 
 ## [2.2.5] - 2023-11-23
 
-### Added
+### Добавлено
 
-- Option to set the number of threads for local LLM models
+- Возможность задавать число потоков для локальных LLM-моделей
 
-### Fixed
+### Исправлено
 
-- Tool window chat editor enabled/disabled logic
-- Tool window text pane caret visibility
-- Editor actions for `createNewChatOnEachAction` state
-- Plugin from crashing when the LLaMA server process is stuck
+- Логика включения/отключения редактора чата в инструментальном окне
+- Видимость курсора в текстовой панели инструментального окна
+- Действия редактора для состояния `createNewChatOnEachAction`
+- Падение плагина при зависании процесса сервера LLaMA
 
 ## [2.2.4] - 2023-11-20
 
-### Added
+### Добавлено
 
-- Support for git commit message generation
-- Support for method/function name lookup generation
+- Поддержка генерации сообщения коммита git
+- Поддержка генерации имён методов/функций
 
-### Fixed
+### Исправлено
 
-- Llama client read/connect timeout configuration
+- Настройка тайм-аутов чтения/подключения клиента Llama
 
 ## [2.2.3] - 2023-11-15
 
-### Added
+### Добавлено
 
-- Expand/Collapse logic for tool window editors
-- Interactive total token count label
+- Логика сворачивания/разворачивания редакторов инструментального окна
+- Интерактивная метка общего числа токенов
 
-### Removed
+### Удалено
 
-- Azure model selection (redundant field)
+- Выбор модели Azure (лишнее поле)
 
 ## [2.2.2] - 2023-11-07
 
-### Added
+### Добавлено
 
-- OpenAI GPT-4 Turbo and the latest GPT-3.5 models
+- OpenAI GPT-4 Turbo и последние модели GPT-3.5
 
-### Fixed
+### Исправлено
 
-- Credential validation when using llama service
+- Валидация учётных данных при использовании сервиса llama
 
 ## [2.2.1] - 2023-11-06
 
-### Fixed
+### Исправлено
 
-- Right click context menu (#251)
-- Azure path (#232)
-- Llama telemetry service value
-- Include all feature builds by removing the value (#242)
+- Контекстное меню по правому клику
+- Путь Azure
+- Значение телеметрии сервиса Llama
+- Включение всех feature-сборок за счёт удаления соответствующего значения
 
 ## [2.2.0] - 2023-11-03
 
-### Added
+### Добавлено
 
-- Support for running local LLMs via LLaMA C/C++ port (#249)
-- Support for fetching You.com subscription
+- Поддержка запуска локальных LLM через порт LLaMA C/C++
+- Поддержка получения подписки You.com
 
-### Fixed
+### Исправлено
 
-- Project build for Windows ARM64
+- Сборка проекта для Windows ARM64
 
-### Improved
+### Улучшено
 
-- You.com coupon design
-- Overall UI design
+- Дизайн купона You.com
+- Общий дизайн интерфейса
 
 ## [2.1.7] - 2023-10-26
 
-### Replaced
+### Заменено
 
-- You.com GPT-4 toggle component with checkbox
-- Telemetry segment service with rudderstack
+- Переключатель GPT-4 You.com на чекбокс
+- Сервис телеметрии Segment на RudderStack
 
-### Fixed
+### Исправлено
 
-- You.com web search not being displayed regardless of the flag
+- Веб-поиск You.com не отображался независимо от флага
 
 ## [2.1.6] - 2023-10-12
 
-### Added
+### Добавлено
 
-- Default destination value for toolwindow editor save file action
-- Suggestion to switch to different LLM provider on quota exceeded error
-- Support for You.com GPT-4 model
+- Значение места назначения по умолчанию для действия сохранения файла в редакторе инструментального окна
+- Предложение переключиться на другого провайдера LLM при ошибке превышения квоты
+- Поддержка модели You.com GPT-4
 
-### Fixed
+### Исправлено
 
-- The style of wrapping used if the text area is wrapping lines
-- Memory leaks (correct disposals for Configurable classes)
+- Стиль переноса, когда текстовая область переносит строки
+- Утечки памяти (корректное освобождение классов Configurable)
 
 ## [2.1.5] - 2023-10-02
 
-### Added
+### Добавлено
 
-- Support for diffing generated code
+- Поддержка сравнения (diff) сгенерированного кода
 
 ## [2.1.4] - 2023-10-01
 
-### Added
+### Добавлено
 
-- Support for modifying generated code within the chat toolwindow
-- Support for creating new files directly from the chat toolwindow 
+- Поддержка редактирования сгенерированного кода в инструментальном окне чата
+- Поддержка создания новых файлов прямо из инструментального окна чата
 
-### Fixed
+### Исправлено
 
-- Privacy policy url in the settings
+- URL политики конфиденциальности в настройках
 
 ## [2.1.3] - 2023-09-28
 
-### Added
+### Добавлено
 
-- More telemetry actions
+- Больше действий телеметрии
 
-### Fixed
+### Исправлено
 
-- Error logging
+- Логирование ошибок
 
 ## [2.1.2] - 2023-09-28
 
-### Fixed
+### Исправлено
 
-- Incorrect window selection during chat or toolwindow actions
+- Неверный выбор окна при действиях чата или инструментального окна
 
 ## [2.1.1] - 2023-09-27
 
-### Added
+### Добавлено
 
-- Telemetry based on redhat impl
+- Телеметрия на основе реализации RedHat
 
 ## [2.1.0] - 2023-09-21
 
-### Added
+### Добавлено
 
-- You API integration
-- Ability to override completion path
+- Интеграция с You API
+- Возможность переопределять путь автодополнения
 
-### Updated
+### Обновлено
 
-- Chat History UI
+- Интерфейс истории чата
 
 ## [2.0.6] - 2023-08-29
 
-### Removed
+### Удалено
 
-- Functionality to fetch/use OpenAI account name
+- Функциональность получения/использования имени аккаунта OpenAI
 
-### Fixed
+### Исправлено
 
-- Rendering user input's newlines
+- Отрисовка переводов строк во вводе пользователя
 
-### Added
+### Добавлено
 
-- Support for closing other tabs (#172)
-- Support for configuring custom hosts for OpenAI and Azure services
+- Поддержка закрытия других вкладок
+- Поддержка настройки кастомных хостов для сервисов OpenAI и Azure
 
 ## [2.0.5] - 2023-06-12
 
-### Fixed
+### Исправлено
 
-- Tool window not opening on editor actions (#157)
+- Инструментальное окно не открывалось при действиях редактора
 
-### Added
+### Добавлено
 
-- Support for changing the editor action behaviour (#157)
-- Support for overriding completions request parameters (#152)
-- User text area autofocus on creating a new chat (#155)
-- Keymap tool window actions (#148)
+- Поддержка изменения поведения действий редактора
+- Поддержка переопределения параметров запроса автодополнения
+- Автофокус текстовой области пользователя при создании нового чата
+- Действия инструментального окна в раскладке клавиш
 
 ## [2.0.4] - 2023-05-27
 
-### Fixed
+### Исправлено
 
-- TypeScript and C# code highlighting
+- Подсветка кода TypeScript и C#
 
-- ToolWindow usability when virtual space option turned ON (#125) 
+- Удобство работы инструментального окна при включённой опции виртуального пространства
 
-### Added
+### Добавлено
 
-- ToolWindow code editor copy/replace header actions
-- Custom prompt main editor action (#144)
-- Support for 2023.2 EAP builds (#149)
+- Действия заголовка копирования/замены в редакторе кода инструментального окна
+- Действие «Кастомный промпт» основного редактора
+- Поддержка сборок 2023.2 EAP
 
 ## [2.0.3] - 2023-05-18
 
-### Fixed
+### Исправлено
 
-- Empty editor context menu item text (#137)
-- Temp file path resolving (#130)
+- Пустой текст элемента контекстного меню редактора
+- Разрешение пути временного файла
 
-### Improved
+### Улучшено
 
-- Response streaming
+- Потоковая передача ответов
 
-### Added
+### Добавлено
 
-- Reset chat window toolbar action (#138)
+- Действие тулбара сброса окна чата
 
 ## [2.0.2] - 2023-05-16
 
-### Fixed
+### Исправлено
 
-- Settings deserialization error
+- Ошибка десериализации настроек
 
-### Improved
+### Улучшено
 
-- Memory consumption by disposing unused editors which are no longer needed
+- Потребление памяти за счёт освобождения ненужных редакторов
 
-### Removed
+### Удалено
 
-- Main editor focus stealing on response streaming
+- Перехват фокуса основного редактора при потоковой передаче ответа
 
 ## [2.0.1] - 2023-05-14
 
-### Added
+### Добавлено
 
-- New GPT-3.5-16k model 
+- Новая модель GPT-3.5-16k
 
-### Fixed
+### Исправлено
 
-- NPE when `displayName` couldn't be fetched
+- NPE, когда не удалось получить `displayName`
 
-### Improved
+### Улучшено
 
-- Proxy support by disabling the default trustmanager
+- Поддержка прокси за счёт отключения стандартного trustmanager
 
-### Removed
+### Удалено
 
-- Off-screen rendering setting option
-- Automatic textarea focus on stream completion (#126)
+- Настройка off-screen рендеринга
+- Автоматический фокус текстовой области по завершении генерации
 
 ## [2.0.0] - 2023-05-03
 
-### Added
+### Добавлено
 
-- Automatic retry logic on stream timeouts
+- Логика автоматических повторных попыток при тайм-аутах потока
 
-### Improved
+### Улучшено
 
-- Input prompt text field UI/UX (height grows with the content)
+- UI/UX текстового поля ввода промпта (высота растёт вместе с содержимым)
 
-### Removed
+### Удалено
 
-- Custom prompt editor action (users can now provide custom actions within the chat window itself)
+- Действие «Кастомный промпт» редактора (теперь пользовательские действия задаются прямо в окне чата)
 
-### Replaced
+### Заменено
 
-- ToolWindow HTML content with native Swing components
+- HTML-содержимое инструментального окна на нативные компоненты Swing
 
-### Secured
+### Безопасность
 
-- `OPENAI_API_KEY` persistence, key is saved in the OS password safe from now on
-
-[Unreleased]: https://github.com/carlrobertoh/ProxyAI/compare/v3.8.2-261...HEAD
-[3.8.2-261]: https://github.com/carlrobertoh/ProxyAI/compare/v3.8.1-261...v3.8.2-261
-[3.8.1-261]: https://github.com/carlrobertoh/ProxyAI/compare/v3.8.0-241.1...v3.8.1-261
-[3.8.0-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.7.5-241.1...v3.8.0-241.1
-[3.7.5-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.7.4-241.1...v3.7.5-241.1
-[3.7.4-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.7.3-241.1...v3.7.4-241.1
-[3.7.3-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.7.2-241.1...v3.7.3-241.1
-[3.7.2-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.7.1-241.1...v3.7.2-241.1
-[3.7.1-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.7.0-241.1...v3.7.1-241.1
-[3.7.0-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.6.8-241.1...v3.7.0-241.1
-[3.6.8-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.6.7-241.1...v3.6.8-241.1
-[3.6.7-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.6.6-241.1...v3.6.7-241.1
-[3.6.6-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.6.5-241.1...v3.6.6-241.1
-[3.6.5-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.6.4-241.1...v3.6.5-241.1
-[3.6.4-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.6.3-241.1...v3.6.4-241.1
-[3.6.3-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.6.2-241.1...v3.6.3-241.1
-[3.6.2-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.6.1-241.1...v3.6.2-241.1
-[3.6.1-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.6.0-241.1...v3.6.1-241.1
-[3.6.0-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.5.1-241.1...v3.6.0-241.1
-[3.5.1-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.5.0-241.1...v3.5.1-241.1
-[3.5.0-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.4.4-241.1...v3.5.0-241.1
-[3.4.4-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.4.3-241.1...v3.4.4-241.1
-[3.4.3-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.4.2-241.1...v3.4.3-241.1
-[3.4.2-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.4.1-241.1...v3.4.2-241.1
-[3.4.1-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.4.0-241.1...v3.4.1-241.1
-[3.4.0-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.3.0-241.1...v3.4.0-241.1
-[3.3.0-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.2.5-241.1...v3.3.0-241.1
-[3.2.5-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.2.4-241.1...v3.2.5-241.1
-[3.2.4-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.2.3-241.1...v3.2.4-241.1
-[3.2.3-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.2.2-241.1...v3.2.3-241.1
-[3.2.2-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.2.1-241.1...v3.2.2-241.1
-[3.2.1-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.2.0-241.1...v3.2.1-241.1
-[3.2.0-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.1.1-241.1...v3.2.0-241.1
-[3.1.1-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.1.0-241.1...v3.1.1-241.1
-[3.1.0-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v3.0.0-241.1...v3.1.0-241.1
-[3.0.0-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.16.4-241.1...v3.0.0-241.1
-[2.16.4-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.16.3-241.1...v2.16.4-241.1
-[2.16.3-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.16.2-241.1...v2.16.3-241.1
-[2.16.2-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.16.1-241.1...v2.16.2-241.1
-[2.16.1-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.16.0-241.1...v2.16.1-241.1
-[2.16.0-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.15.2-241.1...v2.16.0-241.1
-[2.15.2-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.15.1-241.1...v2.15.2-241.1
-[2.15.1-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.15.0-241.1...v2.15.1-241.1
-[2.15.0-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.14.3-241.1...v2.15.0-241.1
-[2.14.3-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.14.2-241.1...v2.14.3-241.1
-[2.14.2-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.14.1-241.1...v2.14.2-241.1
-[2.14.1-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.14.0-241.1...v2.14.1-241.1
-[2.14.0-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.13.1-241.1...v2.14.0-241.1
-[2.13.1-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.13.0-241.1...v2.13.1-241.1
-[2.13.0-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.12.5-241.1...v2.13.0-241.1
-[2.12.5-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.12.4-241.1...v2.12.5-241.1
-[2.12.4-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.12.3-241.1...v2.12.4-241.1
-[2.12.3-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.12.2-241.1...v2.12.3-241.1
-[2.12.2-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.12.1-241.1...v2.12.2-241.1
-[2.12.1-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.12.0-241.1...v2.12.1-241.1
-[2.12.0-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.11.7-241.1...v2.12.0-241.1
-[2.11.7-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.11.6-241.1...v2.11.7-241.1
-[2.11.6-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.11.5-241.1...v2.11.6-241.1
-[2.11.5-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.11.4-241.1...v2.11.5-241.1
-[2.11.4-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.11.3-241.1...v2.11.4-241.1
-[2.11.3-241.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.11.2-223...v2.11.3-241.1
-[2.11.2-223]: https://github.com/carlrobertoh/ProxyAI/compare/v2.11.1-223...v2.11.2-223
-[2.11.1-223]: https://github.com/carlrobertoh/ProxyAI/compare/v2.11.0-223...v2.11.1-223
-[2.11.0-223]: https://github.com/carlrobertoh/ProxyAI/compare/v2.10.2-223...v2.11.0-223
-[2.10.2-223]: https://github.com/carlrobertoh/ProxyAI/compare/v2.10.1-223...v2.10.2-223
-[2.10.1-223]: https://github.com/carlrobertoh/ProxyAI/compare/v2.10.0-223...v2.10.1-223
-[2.10.0-223]: https://github.com/carlrobertoh/ProxyAI/compare/v2.9.0-223...v2.10.0-223
-[2.9.0-223]: https://github.com/carlrobertoh/ProxyAI/compare/v2.8.5-223...v2.9.0-223
-[2.8.5-223]: https://github.com/carlrobertoh/ProxyAI/compare/v2.8.4-223...v2.8.5-223
-[2.8.4-223]: https://github.com/carlrobertoh/ProxyAI/compare/v2.8.3-223...v2.8.4-223
-[2.8.3-223]: https://github.com/carlrobertoh/ProxyAI/compare/v2.8.2-233...v2.8.3-223
-[2.8.2-233]: https://github.com/carlrobertoh/ProxyAI/compare/v2.8.1-223...v2.8.2-233
-[2.8.2-223]: https://github.com/carlrobertoh/CodeGPT/compare/v2.8.1-223...v2.8.2-223
-[2.8.1-223]: https://github.com/carlrobertoh/ProxyAI/compare/v2.8.0-223...v2.8.1-223
-[2.8.0-223]: https://github.com/carlrobertoh/ProxyAI/compare/v2.7.1-223...v2.8.0-223
-[2.7.1-223]: https://github.com/carlrobertoh/ProxyAI/compare/v2.7.0-223...v2.7.1-223
-[2.7.0-223]: https://github.com/carlrobertoh/ProxyAI/compare/v2.6.3-223...v2.7.0-223
-[2.6.3-223]: https://github.com/carlrobertoh/ProxyAI/compare/v2.6.2-222...v2.6.3-223
-[2.6.2-222]: https://github.com/carlrobertoh/ProxyAI/compare/v2.6.1-222...v2.6.2-222
-[2.6.1-222]: https://github.com/carlrobertoh/ProxyAI/compare/v2.6.0-222...v2.6.1-222
-[2.6.0-222]: https://github.com/carlrobertoh/ProxyAI/compare/v2.5.1...v2.6.0-222
-[2.5.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.5.0...v2.5.1
-[2.5.0]: https://github.com/carlrobertoh/ProxyAI/compare/v2.4.0...v2.5.0
-[2.4.0]: https://github.com/carlrobertoh/ProxyAI/compare/v2.3.1...v2.4.0
-[2.3.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.3.0...v2.3.1
-[2.3.0]: https://github.com/carlrobertoh/ProxyAI/compare/v2.2.12...v2.3.0
-[2.2.12]: https://github.com/carlrobertoh/ProxyAI/compare/v2.2.11...v2.2.12
-[2.2.11]: https://github.com/carlrobertoh/ProxyAI/compare/v2.2.10...v2.2.11
-[2.2.10]: https://github.com/carlrobertoh/ProxyAI/compare/v2.2.9...v2.2.10
-[2.2.9]: https://github.com/carlrobertoh/ProxyAI/compare/v2.2.8...v2.2.9
-[2.2.8]: https://github.com/carlrobertoh/ProxyAI/compare/v2.2.7...v2.2.8
-[2.2.7]: https://github.com/carlrobertoh/ProxyAI/compare/v2.2.6...v2.2.7
-[2.2.6]: https://github.com/carlrobertoh/ProxyAI/compare/v2.2.5...v2.2.6
-[2.2.5]: https://github.com/carlrobertoh/ProxyAI/compare/v2.2.4...v2.2.5
-[2.2.4]: https://github.com/carlrobertoh/ProxyAI/compare/v2.2.3...v2.2.4
-[2.2.3]: https://github.com/carlrobertoh/ProxyAI/compare/v2.2.2...v2.2.3
-[2.2.2]: https://github.com/carlrobertoh/ProxyAI/compare/v2.2.1...v2.2.2
-[2.2.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.2.0...v2.2.1
-[2.2.0]: https://github.com/carlrobertoh/ProxyAI/compare/v2.1.7...v2.2.0
-[2.1.7]: https://github.com/carlrobertoh/ProxyAI/compare/v2.1.6...v2.1.7
-[2.1.6]: https://github.com/carlrobertoh/ProxyAI/compare/v2.1.5...v2.1.6
-[2.1.5]: https://github.com/carlrobertoh/ProxyAI/compare/v2.1.4...v2.1.5
-[2.1.4]: https://github.com/carlrobertoh/ProxyAI/compare/v2.1.3...v2.1.4
-[2.1.3]: https://github.com/carlrobertoh/ProxyAI/compare/v2.1.2...v2.1.3
-[2.1.2]: https://github.com/carlrobertoh/ProxyAI/compare/v2.1.1...v2.1.2
-[2.1.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.1.0...v2.1.1
-[2.1.0]: https://github.com/carlrobertoh/ProxyAI/compare/v2.0.6...v2.1.0
-[2.0.6]: https://github.com/carlrobertoh/ProxyAI/compare/v2.0.5...v2.0.6
-[2.0.5]: https://github.com/carlrobertoh/ProxyAI/compare/v2.0.4...v2.0.5
-[2.0.4]: https://github.com/carlrobertoh/ProxyAI/compare/v2.0.3...v2.0.4
-[2.0.3]: https://github.com/carlrobertoh/ProxyAI/compare/v2.0.2...v2.0.3
-[2.0.2]: https://github.com/carlrobertoh/ProxyAI/compare/v2.0.1...v2.0.2
-[2.0.1]: https://github.com/carlrobertoh/ProxyAI/compare/v2.0.0...v2.0.1
-[2.0.0]: https://github.com/carlrobertoh/ProxyAI/commits/v2.0.0
+- Сохранение `OPENAI_API_KEY`: с этого момента ключ хранится в защищённом хранилище паролей ОС

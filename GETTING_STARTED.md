@@ -1,86 +1,64 @@
-## Getting Started
+## Начало работы
 
-1. **Download the Plugin**
+1. **Установите плагин AMRAI.**
 
-2. **Choose Your Preferred Service**:
+2. **Выберите предпочитаемый провайдер:**
 
-   a) **OpenAI** - Requires authentication via OpenAI API key.
+   a) **OpenAI** — требуется API-ключ OpenAI.
 
-   b) **Azure** - Requires authentication via Active Directory or API key.
+   b) **Azure** — требуется аутентификация через Active Directory или API-ключ.
 
-   c) **Custom OpenAI-compatible service** - Choose between multiple different providers, such as Together, Anyscale,
-   Groq, Ollama and many more.
+   c) **Кастомный OpenAI-совместимый сервис** — можно выбрать разные провайдеры, такие как Together, Anyscale, Groq, Ollama и многие другие.
 
-   d) **Anthropic** - Requires authentication via API key.
+   d) **Anthropic** — требуется API-ключ.
 
-   e) **You.com** - A free, web-connected service with an optional upgrade to You⚡Pro for enhanced features.
+   e) **Google** — требуется API-ключ.
 
-   f) **LLaMA C/C++ Port** - Recommended to have a decent computer to handle the computational requirements of running
-   inference.
-   > **Note**: Currently supported only on Linux and MacOS.
+   f) **LLaMA C/C++ (llama.cpp)** — для запуска инференса рекомендуется достаточно производительный компьютер.
+   > **Примечание:** на данный момент поддерживается только Linux и macOS.
 
-3. **Start Using the Features**
+3. **Начните пользоваться возможностями.**
 
-### Installation
+### Установка
 
-The plugin is available from [JetBrains Marketplace][plugin-repo].
-You can install it directly from your IDE via the `File | Settings/Preferences | Plugins` screen.
-On the `Marketplace` tab simply search for `codegpt` and select the `CodeGPT` suggestion:
-
-![marketplace][marketplace-img]
+Плагин AMRAI устанавливается отдельно — через корпоративные каналы распространения или из собранной сборки.
+В IDE откройте `File | Settings/Preferences | Plugins`, нажмите `Install Plugin from Disk...` и укажите
+архив с собранным плагином AMRAI.
 
 ### OpenAI
 
-After successful installation, configure your API key. Navigate to the plugin's settings via **File |
-Settings/Preferences | Tools | CodeGPT**. Paste your OpenAI API key into the field and click `Apply/OK`.
+После установки настройте API-ключ. Откройте настройки плагина: **File |
+Settings/Preferences | Tools | AMRAI**. Вставьте API-ключ OpenAI в поле и нажмите `Apply/OK`.
 
 ### Azure OpenAI
 
-For Azure OpenAI services, you'll need to input three additional fields:
+Для сервисов Azure OpenAI потребуется заполнить три дополнительных поля:
 
-- **Resource name**: The name of your Azure OpenAI Cognitive Services. It's the first part of the url you're provided to
-  use the service: "https://**my-resource-name**.openai.azure.com/". You can find it in your Azure Cognitive Services
-  page, under `Resource Management` → `Resource Management` → `Keys and Endpoints`.
-- **Deployment ID**: The name of your Deployment. You can find it in the Azure AI Studio,
-  under `Management` → `Deployment` → `Deployment Name` column in the table.
-- **API version**: The most recent non-preview version.
+- **Resource name**: имя экземпляра Azure OpenAI Cognitive Services. Это первая часть адреса сервиса:
+  "https://**my-resource-name**.openai.azure.com/". Найти его можно на странице Azure Cognitive Services
+  в разделе `Resource Management` → `Keys and Endpoints`.
+- **Deployment ID**: имя развёртывания. Найти его можно в Azure AI Studio
+  в разделе `Management` → `Deployment` → столбец `Deployment Name` в таблице.
+- **API version**: последняя стабильная (не preview) версия.
 
-In addition to these, you need to input one of the two API Keys provided, found along with the `Resource Name`.
+Кроме того, понадобится один из двух API-ключей, доступных рядом с `Resource Name`.
 
-### You.com (Free)
+### LLaMA C/C++ (бесплатно, локально)
 
-**You.com** is a search engine that summarizes the best parts of the internet for **you**, with private ads and with
-privacy options.
+> **Примечание:** на данный момент поддерживается только Linux и macOS.
 
-**You⚡Pro**
+Основная цель `llama.cpp` — запуск моделей LLaMA с 4-битным целочисленным квантованием на локальной машине.
 
-Use the **CodeGPT** coupon for a free month of unlimited GPT-4 usage.
+#### Начало работы
 
-Check out the full [feature list](https://about.you.com/hc/youpro/what-features-are-included-in-youpro/) for more
-details.
+1. **Выберите модель**: в зависимости от возможностей вашего оборудования выберите подходящую модель из
+   предложенного списка. После выбора нажмите на ссылку `Download Model`. Появится индикатор прогресса загрузки.
 
-### LLaMA C/C++ Port (Free, Local)
+2. **Запустите сервер**: после успешной загрузки модели запустите сервер кнопкой `Start Server`.
+   Появится сообщение о статусе запуска сервера.
 
-> **Note**: Currently supported only on Linux and MacOS.
+3. **Примените настройки**: при запущенном сервере нажмите `Apply/OK`, чтобы сохранить настройки и начать
+   пользоваться возможностями плагина.
 
-The main goal of `llama.cpp` is to run the LLaMA model using 4-bit integer quantization on a MacBook.
-
-#### Getting Started
-
-1. **Select the Model**: Depending on your hardware capabilities, choose the appropriate model from the provided list.
-   Once selected, click on the `Download Model` link. A progress bar will appear, indicating the download process.
-
-2. **Start the Server**: After successfully downloading the model, initiate the server by clicking on the `Start Server`
-   button. A status message will be displayed, indicating that the server is starting up.
-
-3. **Apply Settings**: With the server running, you can now apply the settings to start using the features. Click on
-   the `Apply/OK` button to save your settings and start using the application.
-
-<img alt="animated" style="max-width: 100%; width: 600px;" src="https://github.com/carlrobertoh/CodeGPT-docs/blob/main/images/llama-settings.png?raw=true" />
-
-> **Note**: If you're already running a server and wish to configure the plugin against that, then simply select the
-> port and click `Apply/OK`.
-
-[marketplace-img]: https://github.com/carlrobertoh/CodeGPT-docs/blob/main/images/marketplace.png?raw=true
-
-[plugin-repo]: https://plugins.jetbrains.com/plugin/21056-codegpt
+> **Примечание**: если сервер уже запущен и вы хотите настроить плагин на работу с ним, просто выберите порт
+> и нажмите `Apply/OK`.

@@ -2,88 +2,74 @@
 
 <br />
 <div align="center">
-  <a href="https://github.com/carlrobertoh/ProxyAI">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="/src/main/resources/icons/proxyRounded_dark.svg">
-      <img alt="ProxyAI Logo" src="/src/main/resources/icons/proxyRounded.svg">
-    </picture>
-  </a>
-  <h1 style="margin: 0;" align="center">ProxyAI</h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="/src/main/resources/icons/proxyRounded_dark.svg">
+    <img alt="AMRAI Logo" src="/src/main/resources/icons/proxyRounded.svg">
+  </picture>
+  <h1 style="margin: 0;" align="center">AMRAI</h1>
   <p style="width: 640px">
-    The leading open-source AI copilot for <a target="_blank" href="https://plugins.jetbrains.com/plugin/21056-proxy-ai">JetBrains</a>. Connect to any model in any environment, and customize your coding experience in any way you like.
+    Открытый AI-ассистент для JetBrains IDE. Подключайте любую модель в любом окружении — локально, в облаке или во внутренней сети компании — и настраивайте помощника под свой рабочий процесс.
   </p>
 </div>
 
-[![Downloads][downloads-shield]][plugin-repo]
-[![Rating][rating-shield]][plugin-repo]
-[![Discord][discord-shield]][invite-link]
-[![Version][version-shield]][plugin-repo]
-
-<!-- TABLE OF CONTENTS -->
+<!-- СОДЕРЖАНИЕ -->
 <details>
-  <summary>Table of Contents</summary>
+  <summary>Содержание</summary>
   <ol>
-    <li><a href="#about-the-project">About The Project</a></li>
-    <li><a href="#core-features">Core Features</a></li>
-    <li><a href="#running-locally">Running Locally</a></li>
-    <li><a href="#privacy">Privacy</a></li>
-    <li><a href="#feedback">Feedback</a></li>
-    <li><a href="#license">License</a></li>
+    <li><a href="#о-проекте">О проекте</a></li>
+    <li><a href="#возможности">Возможности</a></li>
+    <li><a href="#запуск-локально">Запуск локально</a></li>
+    <li><a href="#конфиденциальность">Конфиденциальность</a></li>
+    <li><a href="#обратная-связь">Обратная связь</a></li>
+    <li><a href="#лицензия">Лицензия</a></li>
   </ol>
 </details>
 
-![Plugin screenshot](https://tryproxy.io/images/main.png)
+## О проекте
 
-## About The Project
+AMRAI — это AI-ассистент для программирования, который помогает при решении самых разных задач разработки: от написания и объяснения кода до генерации сообщений коммитов. Проект основан на открытом коде ProxyAI (лицензия Apache 2.0) и развивается как самостоятельный продукт.
 
-ProxyAI is an AI-powered code assistant designed to help you with various programming activities. It is a great alternative to GitHub Copilot, AI Assistant, Codiumate, or any other extension on the JetBrains marketplace.
+Поддерживаются современные модели и продвинутые инструменты, включая агентные сценарии, MCP и внешних ACP-агентов. Есть поддержка локальных и self-hosted решений — вплоть до полностью офлайн-работы.
 
-We equip you with the latest models, advanced tools, and on-premise solutions that are designed to significantly enhance your developer experience.
+Доступны модели OpenAI, Anthropic, Azure, Mistral, Google, Inception и других провайдеров, а также любые OpenAI-совместимые серверы и локальные модели (Ollama, GGUF, llama.cpp).
 
-Access top-tier language models from OpenAI, Anthropic, Azure, Mistral, and others, or opt for a self-hosted model for a full offline experience.
+## Возможности
 
-## Core Features
+### Чат
 
-ProxyAI offers a wide range of features to enhance your development experience:
+- **Автоприменение (Auto Apply):** предлагаемые моделью изменения кода применяются прямо в редакторе. Правки можно просмотреть в режиме diff и принять или отклонить одним кликом.
+- **Работа с изображениями:** загружайте картинки вручную или разрешите AMRAI автоматически подхватывать скриншоты.
+- **Ссылки на файлы и папки:** быстро добавляйте в контекст файлы и папки проекта.
+- **Ссылки на веб-документацию:** подтягивайте в чат страницы документации — описания API, руководства по библиотекам и другое.
+- **История git:** ссылайтесь на журнал коммитов и изменения прямо в сессии чата.
+- **Веб-поиск:** подключите модель к интернету — AMRAI найдёт актуальную информацию для ответа.
+- **Персоны:** выбирайте роли ассистента под задачу: обучение, написание текста, вычитка и другое.
 
-### Chat
+### Код
 
-- **Auto Apply:** Stream AI-suggested code changes directly into your editor. Preview modifications in diff view and approve or reject them with a single click.
+- **Следующие правки (Next Edits):** многострочные подсказки на основе вашей недавней активности прямо во время ввода.
+- **Автодополнение:** строковые и цельнофункциональные подсказки по мере набора.
+- **Редактирование на естественном языке:** выделите код, опишите желаемые изменения — и AMRAI всё сделает.
+- **Подсказки имён:** контекстно-зависимые варианты имён для методов, переменных и других элементов.
+- **Генерация сообщений коммитов:** лаконичные и информативные сообщения на основе сделанных изменений.
+- **Локальные модели:** интеграция с Ollama и llama.cpp позволяет работать без интернета и без отправки данных наружу.
 
-- **Use images:** Chat with your images. Upload manually or let ProxyAI auto-detect your screenshots. 
+### Агент и инструменты
 
-- **Reference your files and folders:** Quickly access and reference your project files and folders for context-aware coding assistance.
+- **Агентный режим:** выполнение задач с использованием инструментов — чтение и запись файлов, редактирование кода, запуск команд в терминале, веб-поиск и загрузка страниц.
+- **MCP:** подключение инструментов и ресурсов через Model Context Protocol.
+- **Skills и Hooks:** расширяемые навыки агента и хуки на события.
+- **ACP:** поддержка внешних кодинг-агентов через Agent Client Protocol.
+- **Инструменты отладки IDE:** действия с конфигурациями запуска, точками останова и сессиями отладки прямо из агента.
+- **Откат изменений:** возврат к контрольным точкам выполнения агента.
 
-- **Reference web docs:** Quickly reference web docs in your chat session, such as API guides, library manuals, and more. 
+## Запуск локально
 
-- **Reference git history:** Quickly reference commit logs and changes in your chat session 
-
-- **Search the web:** Connect your favourite LLM to the web. ProxyAI will search for the most relevant information to answer your questions. 
-
-- **Customize your assistant:** Choose between multiple different personas for your specific needs, whether you're looking to learn, write or proofread.
-
-### Code
-
-
-- **Next edits:** Get multi-line edits based on your recent activity as you type.
-
-- **Autocomplete your code:** Receive single-line or whole-function autocomplete suggestions as you type.
-
-- **Edit code in natural language:** Highlight the code you want to modify, describe the desired changes, and watch ProxyAI work its magic.
-
-- **Get name suggestions:** Get context-aware naming suggestions for methods, variables, and more.
-
-- **Generate commit messages:** Generate concise and descriptive commit messages based on the changes made in your codebase.
-
-For a full list of features and detailed descriptions, visit our [official documentation](https://docs.tryproxy.io/features).
-
-## Running locally
-
-**Linux or macOS**
+**Linux или macOS**
 ```shell
-git clone https://github.com/carlrobertoh/ProxyAI.git
-cd ProxyAI
-git submodule update
+git clone https://github.com/anmiromanov/AMRAI.git
+cd AMRAI
+git submodule update --init --recursive
 ./gradlew runIde
 ```
 
@@ -92,42 +78,20 @@ git submodule update
 ./gradlew runIde -Penv=win-arm64
 ```
 
-**Tailing logs**
+**Просмотр логов**
 ```shell
 tail -f build/idea-sandbox/IU-2026.1/log/idea.log
 ```
 
-## Privacy
+## Конфиденциальность
 
-**Your data stays yours.** ProxyAI **does not** collect or store any kind of sensitive information.
+**Ваши данные принадлежат только вам.** AMRAI **не** собирает и не хранит чувствительную информацию.
 
-However, with users' consent, we do collect anonymous usage data, which we use to understand how users interact with the extension, including the most-used features and preferred providers.
+## Обратная связь
 
-## Feedback
+Ваше мнение помогает проекту развиваться. Свяжитесь с командой через внутренние каналы поддержки AMRAI.
 
-Your input helps us grow. Reach out through:
+## Лицензия
 
-- [Issue Tracker](https://github.com/carlrobertoh/ProxyAI/issues)
-- [Discord](https://discord.gg/8dTGGrwcnR)
-- [Email](mailto:carlrobertoh@gmail.com)
-
-## License
-
-Apache 2.0 © [Carl-Robert Linnupuu][portfolio]
-
-If you found this project interesting, kindly rate it on the marketplace and don't forget to give it a star. Thanks again!
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-<!-- MARKDOWN LINKS & IMAGES -->
-<!-- https://www.markdownguide.org/basic-syntax/#reference-style-links -->
-
-[downloads-shield]: https://img.shields.io/jetbrains/plugin/d/21056-proxy-ai
-[discord-shield]: https://img.shields.io/discord/1118629761049182238?style=flat&logo=discord&label=Discord
-[version-shield]: https://img.shields.io/jetbrains/plugin/v/21056-proxy-ai?label=version
-[rating-shield]: https://img.shields.io/jetbrains/plugin/r/rating/21056-proxy-ai
-[marketplace-img]: https://github.com/carlrobertoh/CodeGPT-docs/blob/main/images/marketplace.png?raw=true
-[plugin-repo]: https://plugins.jetbrains.com/plugin/21056-proxy-ai
-[invite-link]: https://discord.gg/8dTGGrwcnR
-[open-issues]: https://github.com/carlrobertoh/ProxyAI/issues
-[api-key-url]: https://platform.openai.com/account/api-keys
-[portfolio]: https://carlrobert.ee
+Apache 2.0. Проект основан на открытом коде ProxyAI © Carl-Robert Linnupuu. Подробности — в файле LICENSE.
+<p align="right">(<a href="#readme-top">наверх</a>)</p>

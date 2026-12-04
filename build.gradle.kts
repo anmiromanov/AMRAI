@@ -57,6 +57,8 @@ repositories {
 changelog {
     groups.empty()
     repositoryUrl.set(properties("pluginRepositoryUrl"))
+    // Версии вида 3.8.2-261 и 3.8.0-241.1 не соответствуют строгому SemVer
+    headerParserRegex.set(Regex("""(\d+\.\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?)"""))
 }
 
 dependencies {
