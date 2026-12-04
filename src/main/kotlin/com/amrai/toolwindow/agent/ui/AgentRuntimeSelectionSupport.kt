@@ -20,6 +20,7 @@ object AgentRuntimeSelectionSupport {
         ServiceType.OPENAI,
         ServiceType.CUSTOM_OPENAI,
         ServiceType.GOOGLE,
+        ServiceType.DEEPSEEK,
         ServiceType.MISTRAL,
         ServiceType.INCEPTION,
     )
@@ -56,6 +57,7 @@ object AgentRuntimeSelectionSupport {
             ServiceType.OPENAI -> Icons.OpenAI
             ServiceType.ANTHROPIC -> Icons.Anthropic
             ServiceType.GOOGLE -> Icons.Google
+            ServiceType.DEEPSEEK -> Icons.DeepSeek
             ServiceType.MISTRAL -> Icons.Mistral
             ServiceType.OLLAMA -> Icons.Ollama
             ServiceType.CUSTOM_OPENAI -> Icons.OpenAI

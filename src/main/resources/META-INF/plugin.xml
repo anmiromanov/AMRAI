@@ -75,6 +75,10 @@
       parentId="settings.amrai.services" displayName="Google"
       instance="com.amrai.settings.service.google.GoogleSettingsConfigurable"
       groupWeight="20"/>
+    <applicationConfigurable id="settings.amrai.services.deepseek"
+      parentId="settings.amrai.services" displayName="DeepSeek"
+      instance="com.amrai.settings.service.deepseek.DeepSeekSettingsConfigurable"
+      groupWeight="18"/>
     <applicationConfigurable id="settings.amrai.services.mistral"
       parentId="settings.amrai.services" displayName="Mistral"
       instance="com.amrai.settings.service.MistralServiceConfigurable"

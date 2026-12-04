@@ -58,6 +58,17 @@ The tables below reflect the models currently exposed by ProxyAI Cloud. Models f
 
 *Note: Model availability may change over time. When using your own API key, availability depends on the provider's offerings.*
 
+### DeepSeek Models
+
+When the DeepSeek provider is configured with your own API key, the following models are available. Use **Refresh Models** in the DeepSeek settings to pull additional models from the provider.
+
+| Model | Model ID | Vision | Thinking | Context |
+|---|---|:---:|:---:|:---:|
+| DeepSeek Flash | `deepseek-flash` | ✅ | ✅ | 1M |
+| DeepSeek V4 Pro | `deepseek-v4-pro` |  | ✅ | 1M |
+
+`deepseek-flash` is also the model used for DeepSeek code completion. See the [DeepSeek provider guide](/providers/cloud/deepseek) for setup details.
+
 ## Context Windows
 
 A model's context window defines how much information (measured in tokens) it can process at once, including both your inputs and the model's responses.

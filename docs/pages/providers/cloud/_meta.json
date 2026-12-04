@@ -4,6 +4,7 @@
   "custom": "Custom OpenAI",
   "anthropic": "Anthropic",
   "google": "Google",
+  "deepseek": "DeepSeek",
   "mistral": "Mistral",
   "inception": "Inception",
   "azure": { "title": "Azure OpenAI", "display": "hidden" }

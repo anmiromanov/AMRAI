@@ -10,6 +10,7 @@ import com.amrai.settings.models.ModelSettings
 import com.amrai.settings.service.ServiceType.*
 import com.amrai.settings.service.codegpt.CodeGPTServiceSettings
 import com.amrai.settings.service.custom.CustomServicesSettings
+import com.amrai.settings.service.deepseek.DeepSeekSettings
 import com.amrai.settings.service.llama.LlamaSettings
 import com.amrai.settings.service.ollama.OllamaSettings
 import com.amrai.settings.service.openai.OpenAISettings
@@ -55,6 +56,10 @@ abstract class CodeCompletionFeatureToggleActions(
                 service<InceptionSettings>().state.codeCompletionsEnabled = enableFeatureAction
             }
 
+            DEEPSEEK -> {
+                service<DeepSeekSettings>().state.codeCompletionsEnabled = enableFeatureAction
+            }
+
             ANTHROPIC,
             GOOGLE -> {
             }
@@ -75,6 +80,8 @@ abstract class CodeCompletionFeatureToggleActions(
             OLLAMA,
             MISTRAL,
             INCEPTION -> true
+
+            DEEPSEEK -> true
 
             ANTHROPIC,
             GOOGLE -> false

@@ -248,6 +248,7 @@ object AgentFactory {
             }
 
             LLMProvider.Anthropic -> params.withAnthropicReasoning()
+            LLMProvider.DeepSeek -> params // Thinking controls are injected by CodeGPTDeepSeekLLMClient.
             else -> params
         }
         return withParams(params)

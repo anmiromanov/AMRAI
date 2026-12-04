@@ -47,10 +47,12 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.descriptors.elementNames
 import kotlinx.serialization.json.*
+import kotlinx.serialization.json.JsonTransformingSerializer
 import org.apache.commons.text.StringEscapeUtils
 import java.net.URI
 import kotlin.time.Clock
@@ -308,8 +310,6 @@ class CustomOpenAILLMClient(
                     is Message.Assistant -> message.content.takeIf { it.isNotEmpty() }?.let {
                         emitTextDelta(it)
                     }
-
-                    else -> {}
                 }
             }
             emitEnd(
@@ -866,9 +866,19 @@ internal fun sanitizeToolSchemaForDeepSeek(element: JsonElement): JsonElement {
  *
  * For DeepSeek endpoints, also sanitizes function parameter schemas (simplifies `anyOf` nullability
  * and eliminates empty `required` lists).
+ *
+ * When [requiredStringFields] is provided, every listed field missing from the request root is added with
+ * the given value. It is used as a safety net for wire fields whose name must not be altered by the
+ * snake_case naming strategy (e.g. `model`, `stream`), which otherwise makes strict endpoints reject the
+ * request with HTTP 422 `missing field`.
  */
-internal fun ensureToolCallTypes(body: String, json: Json, isDeepSeek: Boolean = false): String {
-    val root = runCatching { json.parseToJsonElement(body) }.getOrNull() ?: return body
+internal fun ensureToolCallTypes(
+    body: String,
+    json: Json,
+    isDeepSeek: Boolean = false,
+    requiredStringFields: Map<String, String> = emptyMap()
+): String {
+    val root = runCatching { json.parseToJsonElement(body) }.getOrNull() as? JsonObject ?: return body
 
     fun ensureType(obj: JsonObject): JsonElement {
         val withType = if (obj.containsKey("type")) obj
@@ -923,7 +933,20 @@ internal fun ensureToolCallTypes(body: String, json: Json, isDeepSeek: Boolean =
         else -> value
     }
 
-    return transform(root).toString()
+    val transformed = transform(root)
+    val withRequiredFields = if (requiredStringFields.isEmpty()) {
+        transformed
+    } else {
+        val transformedObject = transformed.jsonObject
+        buildJsonObject {
+            transformedObject.forEach { (key, value) -> put(key, value) }
+            requiredStringFields.forEach { (key, value) ->
+                if (!transformedObject.containsKey(key)) put(key, JsonPrimitive(value))
+            }
+        }
+    }
+
+    return withRequiredFields.toString()
 }
 
 /**
@@ -1093,37 +1116,172 @@ private fun mergeAssistantMessages(
 }
 
 @Serializable
-internal class ReasoningAwareStreamDelta(
+public class ReasoningAwareStreamDelta(
     val content: String? = null,
     val reasoningContent: String? = null,
     val toolCalls: List<ReasoningAwareToolCall>? = null,
 )
 
 @Serializable
-internal class ReasoningAwareToolCall(
+public class ReasoningAwareToolCall(
     val index: Int = 0,
     val id: String? = null,
     val function: ReasoningAwareFunction? = null,
 )
 
 @Serializable
-internal class ReasoningAwareFunction(
+public class ReasoningAwareFunction(
     val name: String? = null,
     val arguments: String? = null,
 )
 
 @Serializable
-internal class ReasoningAwareStreamChoice(
+public class ReasoningAwareStreamChoice(
     val delta: ReasoningAwareStreamDelta? = null,
     val finishReason: String? = null,
     val index: Int = 0,
 )
 
 @Serializable
-internal class ReasoningAwareStreamResponse(
+public class ReasoningAwareStreamResponse(
     val choices: List<ReasoningAwareStreamChoice> = emptyList(),
     val usage: OpenAIUsage? = null,
+    // Response-level fields required by Koog's OpenAI base abstractions (streaming frames
+    // ignore them, but the DeepSeek client surfaces this DTO as its chat/stream response type).
+    override val id: String = "",
+    override val model: String = "",
+    override val created: Long = 0L,
+) : OpenAIBaseLLMStreamResponse
+
+/**
+ * OpenAI-compatible `/models` listing response used by the DeepSeek client.
+ */
+@Serializable
+internal class OpenAIModelsResponse(
+    val data: List<OpenAIModelData> = emptyList(),
 )
+
+@Serializable
+internal class OpenAIModelData(
+    val id: String = "",
+)
+
+/**
+ * Wire DTOs of the non-streaming DeepSeek chat completion used by the native DeepSeek client.
+ *
+ * They intentionally keep the `reasoningContent` field of stream deltas (in addition to the usual
+ * chat-response shape) so that `reasoning_content` is not detached from the tool calls of the same
+ * assistant turn — otherwise DeepSeek rejects the next request with HTTP 400.
+ */
+@Serializable
+class DeepSeekChatResponse(
+    val choices: List<DeepSeekChatChoice> = emptyList(),
+    val usage: OpenAIUsage? = null,
+    override val id: String = "",
+    override val model: String = "",
+    override val created: Long = 0L,
+    val systemFingerprint: String = "",
+) : OpenAIBaseLLMResponse
+
+@Serializable
+class DeepSeekChatChoice(
+    val message: DeepSeekChatMessage = DeepSeekChatMessage(),
+    val finishReason: String? = null,
+    val index: Int = 0,
+)
+
+@Serializable
+class DeepSeekChatMessage(
+    val role: String? = null,
+    val content: String? = null,
+    val reasoningContent: String? = null,
+    val toolCalls: List<ReasoningAwareToolCall>? = null,
+)
+
+/**
+ * OpenAI-compatible chat-completions request used by the native DeepSeek client. Any
+ * provider-specific controls carried through [additionalProperties] (e.g. `thinking`,
+ * `reasoning_effort`) are emitted at the JSON top level by [ReasoningAwareChatCompletionRequestSerializer].
+ *
+ * Wire names are pinned with [SerialName] on purpose. The shared `json` from Koog's
+ * `AbstractOpenAILLMClient` applies `JsonNamingStrategy.SnakeCase`, which renames *every* property of
+ * the descriptor, including the `model`/`stream` overrides. With kotlinx-serialization 1.6.x the
+ * strategy is applied to strategy-backed properties by their fallback name instead of the name in
+ * the serial descriptor, so the request used to be sent as `{"model_id": ..., "is_stream": ...}` and
+ * DeepSeek rejected it with HTTP 422 `missing field 'model'`. [SerialName] takes precedence over the
+ * naming strategy.
+ */
+@Serializable
+internal class ReasoningAwareChatCompletionRequest(
+    @SerialName("messages")
+    val messages: List<OpenAIMessage>,
+    @SerialName("model")
+    val modelId: String,
+    @SerialName("stream")
+    val isStream: Boolean? = null,
+    @SerialName("temperature")
+    override val temperature: Double? = null,
+    @SerialName("tools")
+    val tools: List<OpenAITool>? = null,
+    @SerialName("tool_choice")
+    val toolChoice: OpenAIToolChoice? = null,
+    @SerialName("top_p")
+    override val topP: Double? = null,
+    @SerialName("top_logprobs")
+    override val topLogprobs: Int? = null,
+    @SerialName("max_tokens")
+    val maxTokens: Int? = null,
+    @SerialName("frequency_penalty")
+    val frequencyPenalty: Double? = null,
+    @SerialName("presence_penalty")
+    val presencePenalty: Double? = null,
+    @SerialName("response_format")
+    val responseFormat: OpenAIResponseFormat? = null,
+    @SerialName("stop")
+    val stop: List<String>? = null,
+    @SerialName("logprobs")
+    val logprobs: Boolean? = null,
+    @SerialName("additionalProperties")
+    val additionalProperties: Map<String, JsonElement>? = null,
+) : OpenAIBaseLLMRequest {
+    override val model: String get() = modelId
+    override val stream: Boolean? get() = isStream
+}
+
+/**
+ * Possible wire names of the [ReasoningAwareChatCompletionRequest.additionalProperties] container.
+ * The shared `json` applies `JsonNamingStrategy.SnakeCase`, which may rename the container to
+ * `additional_properties`, while plain (non-renamed) configurations keep `additionalProperties`.
+ */
+private val ADDITIONAL_PROPERTIES_FIELD_NAMES = setOf("additionalProperties", "additional_properties")
+
+/**
+ * Serializer for [ReasoningAwareChatCompletionRequest] that flattens
+ * [ReasoningAwareChatCompletionRequest.additionalProperties] into the top-level JSON object.
+ *
+ * The `additionalProperties` container is never sent: its entries (`thinking`, `reasoning_effort`,
+ * custom body fields, ...) are lifted to the request root. Fields already present at the root
+ * (`model`, `stream`, `messages`, ...) are not overridden by the flattened entries.
+ */
+internal object ReasoningAwareChatCompletionRequestSerializer :
+    JsonTransformingSerializer<ReasoningAwareChatCompletionRequest>(
+        ReasoningAwareChatCompletionRequest.serializer()
+    ) {
+    override fun transformSerialize(element: JsonElement): JsonElement {
+        val obj = element.jsonObject
+        val extra = obj.entries.firstOrNull { it.key in ADDITIONAL_PROPERTIES_FIELD_NAMES }?.value as? JsonObject
+            ?: return obj
+        return buildJsonObject {
+            obj.forEach { (key, value) ->
+                if (key !in ADDITIONAL_PROPERTIES_FIELD_NAMES) put(key, value)
+            }
+            extra.forEach { (key, value) ->
+                val alreadyPresent = key !in ADDITIONAL_PROPERTIES_FIELD_NAMES && obj.containsKey(key)
+                if (!alreadyPresent) put(key, value)
+            }
+        }
+    }
+}
 
 internal fun isDeepSeekModelOrEndpoint(modelId: String?, url: String?): Boolean {
     val model = modelId?.lowercase().orEmpty()

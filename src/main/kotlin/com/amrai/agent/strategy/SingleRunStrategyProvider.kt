@@ -259,7 +259,7 @@ internal fun appendableResponses(
     // DeepSeek (and other reasoning-capable providers exposed through the custom OpenAI
     // client) require the reasoning_content of previous turns to be passed back verbatim
     // in the tool-call loop. Dropping it here would produce a 400 on the next request.
-    if (provider == CustomOpenAILLMClient.CustomOpenAI) {
+    if (provider == CustomOpenAILLMClient.CustomOpenAI || provider == LLMProvider.DeepSeek) {
         return sortedResponses
     }
 

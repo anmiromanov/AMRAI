@@ -26,6 +26,7 @@ object LLMClientFactory {
         ServiceType.OPENAI,
         ServiceType.ANTHROPIC,
         ServiceType.GOOGLE,
+        ServiceType.DEEPSEEK,
         ServiceType.MISTRAL,
         ServiceType.LLAMA_CPP,
         ServiceType.OLLAMA,
@@ -90,6 +91,18 @@ object LLMClientFactory {
                 GoogleLLMClient(
                     apiKey = apiKey,
                     settings = GoogleClientSettings(baseUrl = baseUrl),
+                    baseClient = HttpClientProvider.createHttpClient()
+                )
+            }
+
+            ServiceType.DEEPSEEK -> {
+                val apiKey = getCredential(CredentialKey.DeepSeekApiKey) ?: ""
+                val baseUrl = System.getProperty("deepseek.baseUrl")
+                    ?: CodeGPTDeepSeekLLMClient.DEFAULT_BASE_URL
+                CodeGPTDeepSeekLLMClient(
+                    apiKey = apiKey,
+                    baseUrl = baseUrl,
+                    model = resolveDeepSeekCodeCompletionModel(),
                     baseClient = HttpClientProvider.createHttpClient()
                 )
             }
@@ -161,6 +174,20 @@ object LLMClientFactory {
 
     private fun currentCodeCompletionModel(): String {
         return service<ModelSettings>().getModelSelectionForFeature(FeatureType.CODE_COMPLETION).modelId
+    }
+
+    /**
+     * Resolves the FIM model for DeepSeek. When the CODE_COMPLETION selection belongs to another
+     * provider, fall back to the DeepSeek default instead of forwarding a foreign model id to the
+     * FIM endpoint.
+     */
+    private fun resolveDeepSeekCodeCompletionModel(): String {
+        val selection = service<ModelSettings>().getModelSelectionForFeature(FeatureType.CODE_COMPLETION)
+        return if (selection.provider == ServiceType.DEEPSEEK) {
+            selection.modelId
+        } else {
+            CodeGPTDeepSeekLLMClient.DEFAULT_CODE_COMPLETION_MODEL
+        }
     }
 
     private fun resolveOpenAICodeCompletionModel(): String {

@@ -16,6 +16,7 @@ import com.amrai.settings.service.ServiceType.*
 import com.amrai.settings.service.codegpt.CodeGPTServiceSettings
 import com.amrai.settings.service.custom.CustomServiceCodeCompletionSettingsState
 import com.amrai.settings.service.custom.CustomServicesSettings
+import com.amrai.settings.service.deepseek.DeepSeekSettings
 import com.amrai.settings.service.inception.InceptionSettings
 import com.amrai.settings.service.llama.LlamaSettings
 import com.amrai.settings.service.mistral.MistralSettings
@@ -53,6 +54,7 @@ class CodeCompletionService {
             LLAMA_CPP -> LlamaSettings.isCodeCompletionsPossible()
             OLLAMA -> service<OllamaSettings>().state.codeCompletionsEnabled
             INCEPTION -> service<InceptionSettings>().state.codeCompletionsEnabled
+            DEEPSEEK -> service<DeepSeekSettings>().state.codeCompletionsEnabled
             else -> false
         }
 
@@ -62,7 +64,7 @@ class CodeCompletionService {
     ): CancellableRequest {
         val selectedService = ModelSettings.getInstance().getServiceForFeature(FeatureType.CODE_COMPLETION)
         return when (selectedService) {
-            OPENAI, CUSTOM_OPENAI, MISTRAL, OLLAMA, LLAMA_CPP, INCEPTION ->
+            OPENAI, CUSTOM_OPENAI, MISTRAL, OLLAMA, LLAMA_CPP, INCEPTION, DEEPSEEK ->
                 executeCodeCompletion(selectedService, infillRequest, eventListener)
 
             PROXYAI -> executeProxyAICodeCompletion(infillRequest, eventListener)

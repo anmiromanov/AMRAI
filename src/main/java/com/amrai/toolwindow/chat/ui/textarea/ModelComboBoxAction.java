@@ -2,6 +2,7 @@ package com.amrai.toolwindow.chat.ui.textarea;
 
 import static com.amrai.settings.service.ServiceType.ANTHROPIC;
 import static com.amrai.settings.service.ServiceType.CUSTOM_OPENAI;
+import static com.amrai.settings.service.ServiceType.DEEPSEEK;
 import static com.amrai.settings.service.ServiceType.GOOGLE;
 import static com.amrai.settings.service.ServiceType.INCEPTION;
 import static com.amrai.settings.service.ServiceType.LLAMA_CPP;
@@ -205,6 +206,21 @@ public class ModelComboBoxAction extends ComboBoxAction {
       actionGroup.add(googleGroup);
     }
 
+    if (availableProviders.contains(DEEPSEEK)) {
+      var deepSeekGroup = DefaultActionGroup.createPopupGroup(() -> "DeepSeek");
+      deepSeekGroup.getTemplatePresentation().setIcon(Icons.DeepSeek);
+      getAvailableModelsForFeature().stream()
+          .filter(model -> model.getProvider() == DEEPSEEK)
+          .forEach(item -> deepSeekGroup.add(createModelAction(
+              DEEPSEEK,
+              item.getDisplayName(),
+              Icons.DeepSeek,
+              presentation,
+              () -> ApplicationManager.getApplication().getService(ModelSettings.class)
+                  .setModel(featureType, item.getModel(), DEEPSEEK))));
+      actionGroup.add(deepSeekGroup);
+    }
+
     if (availableProviders.contains(MISTRAL)) {
       var mistralGroup = DefaultActionGroup.createPopupGroup(() -> "Mistral");
       mistralGroup.getTemplatePresentation().setIcon(Icons.Mistral);
@@ -315,6 +331,11 @@ public class ModelComboBoxAction extends ComboBoxAction {
         templatePresentation.setIcon(Icons.Anthropic);
         var anthropicModelName = getModelSettings().getModelDisplayName(ANTHROPIC, modelCode);
         templatePresentation.setText(anthropicModelName);
+        break;
+      case DEEPSEEK:
+        templatePresentation.setIcon(Icons.DeepSeek);
+        var deepSeekModelName = getModelSettings().getModelDisplayName(DEEPSEEK, modelCode);
+        templatePresentation.setText(deepSeekModelName);
         break;
       case LLAMA_CPP:
         templatePresentation.setText(getModelSettings().getModelDisplayName(LLAMA_CPP, modelCode));

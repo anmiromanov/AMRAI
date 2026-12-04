@@ -124,6 +124,13 @@ dependencies {
 
     implementation(libs.mcp.sdk)
 
+    // Must stay aligned with org.jetbrains.kotlinx:kotlinx-collections-immutable bundled in the IntelliJ Platform:
+    // the Fleet kernel (fleet.openmap/rhizomedb) is linked against the platform version and loads first from the IDE libs,
+    // so an older version coming from acp-sdk/koog (0.4.0) breaks kernel startup with NoSuchMethodError: PersistentMap.putting
+    implementation(libs.kotlinx.collections.immutable) {
+        isTransitive = false
+    }
+
     testImplementation(libs.junit4)
     testImplementation(kotlin("test"))
 }

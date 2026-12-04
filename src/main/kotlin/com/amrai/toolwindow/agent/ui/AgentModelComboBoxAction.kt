@@ -29,6 +29,7 @@ import com.amrai.settings.service.ModelChangeNotifierAdapter
 import com.amrai.settings.service.ServiceType
 import com.amrai.settings.service.ServiceType.ANTHROPIC
 import com.amrai.settings.service.ServiceType.CUSTOM_OPENAI
+import com.amrai.settings.service.ServiceType.DEEPSEEK
 import com.amrai.settings.service.ServiceType.GOOGLE
 import com.amrai.settings.service.ServiceType.INCEPTION
 import com.amrai.settings.service.ServiceType.LLAMA_CPP
@@ -128,6 +129,7 @@ class AgentModelComboBoxAction(
             addModelGroup(presentation, OPENAI, "OpenAI", Icons.OpenAI)
             addModelGroup(presentation, CUSTOM_OPENAI, "Custom OpenAI", Icons.OpenAI)
             addModelGroup(presentation, GOOGLE, "Google", Icons.Google)
+            addModelGroup(presentation, DEEPSEEK, "DeepSeek", Icons.DeepSeek)
             addModelGroup(presentation, MISTRAL, "Mistral", Icons.Mistral)
             addInceptionGroup(presentation)
             addOfflineGroups(presentation)
@@ -267,6 +269,7 @@ class AgentModelComboBoxAction(
                 resolvedGoogleModelCode(modelCode)
             )
             MISTRAL -> providerTemplateState(MISTRAL, Icons.Mistral, modelCode)
+            DEEPSEEK -> providerTemplateState(DEEPSEEK, Icons.DeepSeek, modelCode)
             INCEPTION -> providerTemplateState(INCEPTION, Icons.Inception, modelCode)
         }
     }

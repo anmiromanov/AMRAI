@@ -12,6 +12,7 @@ import com.amrai.settings.models.ModelSettings
 import com.amrai.settings.service.ServiceType
 import com.amrai.settings.service.codegpt.CodeGPTServiceSettings
 import com.amrai.settings.service.custom.CustomServicesSettings
+import com.amrai.settings.service.deepseek.DeepSeekSettings
 import com.amrai.settings.service.inception.InceptionSettings
 import com.amrai.settings.service.llama.LlamaSettings
 import com.amrai.settings.service.mistral.MistralSettings
@@ -113,6 +114,7 @@ class DebouncedCodeCompletionProvider : DebouncedInlineCompletionProvider() {
             ServiceType.OLLAMA -> service<OllamaSettings>().state.codeCompletionsEnabled
             ServiceType.MISTRAL -> MistralSettings.getCurrentState().isCodeCompletionsEnabled
             ServiceType.INCEPTION -> service<InceptionSettings>().state.codeCompletionsEnabled
+            ServiceType.DEEPSEEK -> service<DeepSeekSettings>().state.codeCompletionsEnabled
             ServiceType.ANTHROPIC,
             ServiceType.GOOGLE -> false
         }

@@ -72,6 +72,14 @@ interface ExternalServiceTestMixin {
         ExternalServiceMockServer.expect(Service.CUSTOM_OPENAI, exchange)
     }
 
+    fun expectDeepSeek(exchange: BasicHttpExchange) {
+        ExternalServiceMockServer.expect(Service.DEEPSEEK, exchange)
+    }
+
+    fun expectDeepSeek(exchange: StreamHttpExchange) {
+        ExternalServiceMockServer.expect(Service.DEEPSEEK, exchange)
+    }
+
     companion object {
         @JvmStatic
         fun init() {
@@ -95,6 +103,7 @@ private enum class Service {
     ANTHROPIC,
     MISTRAL,
     CUSTOM_OPENAI,
+    DEEPSEEK,
 }
 
 private object ExternalServiceMockServer {
@@ -223,6 +232,7 @@ private object ExternalServiceMockServer {
             Service.ANTHROPIC -> "anthropic.baseUrl"
             Service.MISTRAL -> "mistral.baseUrl"
             Service.CUSTOM_OPENAI -> "customOpenAI.baseUrl"
+            Service.DEEPSEEK -> "deepseek.baseUrl"
         }
     }
 }

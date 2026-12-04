@@ -110,6 +110,7 @@ class CompletionService {
                 )
 
                 ServiceType.GOOGLE -> isCredentialSet(CredentialKey.GoogleApiKey)
+                ServiceType.DEEPSEEK -> isCredentialSet(CredentialKey.DeepSeekApiKey)
                 ServiceType.MISTRAL -> isCredentialSet(CredentialKey.MistralApiKey)
                 ServiceType.INCEPTION -> isCredentialSet(CredentialKey.InceptionApiKey)
                 ServiceType.PROXYAI, ServiceType.CUSTOM_OPENAI, ServiceType.LLAMA_CPP, ServiceType.OLLAMA -> true

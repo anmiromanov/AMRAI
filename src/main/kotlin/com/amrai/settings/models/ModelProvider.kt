@@ -25,6 +25,7 @@ import com.amrai.settings.service.ServiceType
 import com.amrai.settings.service.custom.DEFAULT_CUSTOM_OPENAI_MAX_OUTPUT_TOKENS
 import com.amrai.settings.service.custom.CustomServiceSettingsState
 import com.amrai.settings.service.custom.CustomServicesSettings
+import com.amrai.settings.service.deepseek.DeepSeekSettings
 import com.amrai.settings.service.ollama.OllamaSettings
 import java.net.URI
 import javax.swing.Icon
@@ -99,6 +100,7 @@ private fun defaultModelProviders(): List<ModelProvider> {
         OpenAIModelProvider(),
         AnthropicModelProvider(),
         GoogleModelProvider(),
+        DeepSeekModelProvider(),
         MistralModelProvider(),
         LlamaCppModelProvider(),
         OllamaModelProvider(),
@@ -182,6 +184,10 @@ private fun defaultModelDisplayName(modelId: String): String {
         GoogleModels.Gemini2_5Flash.id -> "Gemini 2.5 Flash"
         GoogleModels.Gemini2_5FlashLite.id -> "Gemini 2.5 Flash Lite"
 
+        // DeepSeek
+        DeepSeekFlash.id -> "DeepSeek Flash"
+        DeepSeekV4Pro.id -> "DeepSeek V4 Pro"
+
         // Mistral
         Devstral2.id -> "Devstral 2"
         MistralAIModels.Chat.DevstralMedium.id -> "Devstral Medium"
@@ -231,6 +237,32 @@ private val Gemini3_1_Pro_Preview: LLModel = LLModel(
     ),
     contextLength = 1_048_576,
     maxOutputTokens = 65_536,
+)
+
+private val DEEPSEEK_CAPABILITIES = listOf(
+    LLMCapability.Temperature,
+    LLMCapability.Completion,
+    LLMCapability.Tools,
+    LLMCapability.ToolChoice,
+    LLMCapability.Schema.JSON.Basic,
+    LLMCapability.MultipleChoices,
+    LLMCapability.Thinking,
+)
+
+private val DeepSeekFlash: LLModel = virtualModel(
+    provider = LLMProvider.DeepSeek,
+    modelId = "deepseek-flash",
+    capabilities = DEEPSEEK_CAPABILITIES + LLMCapability.Vision.Image,
+    contextLength = 1_000_000,
+    maxOutputTokens = 32_768,
+)
+
+private val DeepSeekV4Pro: LLModel = virtualModel(
+    provider = LLMProvider.DeepSeek,
+    modelId = "deepseek-v4-pro",
+    capabilities = DEEPSEEK_CAPABILITIES,
+    contextLength = 1_000_000,
+    maxOutputTokens = 32_768,
 )
 
 val Sonnet_4_6: LLModel = LLModel(
@@ -541,6 +573,53 @@ private class GoogleModelProvider : ModelProvider {
             provider = serviceType,
             llmModel = llmModel,
             displayName = defaultModelDisplayName(llmModel.id),
+        )
+    }
+}
+
+private class DeepSeekModelProvider : ModelProvider {
+    override val serviceType: ServiceType = ServiceType.DEEPSEEK
+    override val supportedFeatures: Set<FeatureType> = setOf(
+        FeatureType.AGENT,
+        FeatureType.CHAT,
+        FeatureType.CODE_COMPLETION,
+        FeatureType.AUTO_APPLY,
+        FeatureType.COMMIT_MESSAGE,
+        FeatureType.INLINE_EDIT,
+        FeatureType.LOOKUP,
+    )
+
+    private val staticModels = listOf(DeepSeekFlash, DeepSeekV4Pro)
+
+    private fun availableModels(): List<String> {
+        return runCatching { service<DeepSeekSettings>().state.availableModels }.getOrDefault(
+            emptyList()
+        )
+    }
+
+    override fun modelsForFeature(featureType: FeatureType): List<ModelSelection> {
+        return when (featureType) {
+            in CHAT_FEATURES, FeatureType.AGENT, FeatureType.AUTO_APPLY -> allModels()
+            FeatureType.CODE_COMPLETION -> listOf(selection(DeepSeekFlash))
+            else -> emptyList()
+        }
+    }
+
+    private fun allModels(): List<ModelSelection> {
+        val staticModelIds = staticModels.map { it.id }.toSet()
+        val dynamicModels = availableModels()
+            .filter { it.isNotBlank() && it !in staticModelIds }
+            .distinct()
+            .map { id -> virtualModel(LLMProvider.DeepSeek, id, DEEPSEEK_CAPABILITIES) }
+        return (staticModels + dynamicModels).map { selection(it) }
+    }
+
+    private fun selection(llmModel: LLModel): ModelSelection {
+        return ModelSelection(
+            provider = serviceType,
+            llmModel = llmModel,
+            displayName = defaultModelDisplayName(llmModel.id),
+            icon = Icons.DeepSeek,
         )
     }
 }

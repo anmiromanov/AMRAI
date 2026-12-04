@@ -12,6 +12,7 @@ jsoup = "1.21.2"
 jtokkit = "1.1.0"
 junit = "5.13.4"
 kotlin = "2.4.20"
+kotlinx-collections-immutable = "0.5.2"
 kotlinx-serialization = "1.6.3"
 koog = "0.8.0"
 slf4j = "2.0.17"
@@ -42,6 +43,7 @@ koog-agents = { module = "ai.koog:koog-agents", version.ref = "koog" }
 koog-serialization-jackson = { module = "ai.koog:serialization-jackson", version.ref = "koog" }
 kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
+kotlinx-collections-immutable = { module = "org.jetbrains.kotlinx:kotlinx-collections-immutable", version.ref = "kotlinx-collections-immutable" }
 slf4j-bom = { module = "org.slf4j:slf4j-bom", version.ref = "slf4j" }
 tree-sitter = { module = "io.github.bonede:tree-sitter", version.ref = "tree-sitter" }
 grpc-protobuf = { module = "io.grpc:grpc-protobuf", version.ref = "grpc" }

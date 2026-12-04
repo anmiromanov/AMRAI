@@ -111,6 +111,13 @@ object LegacySettingsMigration {
                     )
                 }
 
+                ServiceType.DEEPSEEK -> {
+                    resolveAvailableModel(
+                        serviceType = serviceType,
+                        featureType = FeatureType.CHAT
+                    )
+                }
+
                 ServiceType.OLLAMA -> {
                     val settings = service<OllamaSettings>()
                     settings.state.model
@@ -207,6 +214,10 @@ object LegacySettingsMigration {
                 }
 
                 ServiceType.GOOGLE -> {
+                    null
+                }
+
+                ServiceType.DEEPSEEK -> {
                     null
                 }
 

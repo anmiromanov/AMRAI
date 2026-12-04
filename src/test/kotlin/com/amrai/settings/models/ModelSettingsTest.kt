@@ -9,6 +9,7 @@ import com.amrai.settings.service.ModelChangeNotifier
 import com.amrai.settings.service.ServiceType
 import com.amrai.settings.service.custom.CustomServiceSettingsState
 import com.amrai.settings.service.custom.CustomServicesSettings
+import com.amrai.settings.service.deepseek.DeepSeekSettings
 import org.assertj.core.api.Assertions.assertThat
 import testsupport.IntegrationTest
 import java.util.concurrent.atomic.AtomicReference
@@ -380,6 +381,67 @@ class ModelSettingsTest : IntegrationTest() {
         assertThat(selection.llmModel.supports(LLMCapability.OpenAIEndpoint.Responses)).isTrue()
     }
 
+    fun `test deepseek chat models include static flash and v4 pro`() {
+        val deepSeekModels = deepSeekModelIds(FeatureType.CHAT)
+
+        assertThat(deepSeekModels).containsExactly("deepseek-flash", "deepseek-v4-pro")
+        assertThat(deepSeekDisplayNames(FeatureType.CHAT))
+            .containsExactly("DeepSeek Flash", "DeepSeek V4 Pro")
+        assertThat(deepSeekModelIds(FeatureType.AGENT))
+            .containsExactly("deepseek-flash", "deepseek-v4-pro")
+    }
+
+    fun `test deepseek feature support excludes next edit`() {
+        val modelCatalog = service<ModelCatalog>()
+
+        assertThat(modelCatalog.isFeatureSupportedByProvider(FeatureType.CODE_COMPLETION, ServiceType.DEEPSEEK))
+            .isTrue()
+        assertThat(modelCatalog.isFeatureSupportedByProvider(FeatureType.CHAT, ServiceType.DEEPSEEK))
+            .isTrue()
+        assertThat(modelCatalog.isFeatureSupportedByProvider(FeatureType.NEXT_EDIT, ServiceType.DEEPSEEK))
+            .isFalse()
+    }
+
+    fun `test deepseek code completion offers only flash`() {
+        val modelCatalog = service<ModelCatalog>()
+
+        assertThat(deepSeekModelIds(FeatureType.CODE_COMPLETION))
+            .containsExactly("deepseek-flash")
+        assertThat(modelCatalog.findModel(ServiceType.DEEPSEEK, "deepseek-flash")).isNotNull
+    }
+
+    fun `test setModel deepseek chat persists selection`() {
+        modelSettings.setModel(FeatureType.CHAT, "deepseek-flash", ServiceType.DEEPSEEK)
+
+        val selection = modelSettings.getModelSelectionForFeature(FeatureType.CHAT)
+        assertThat(selection.provider).isEqualTo(ServiceType.DEEPSEEK)
+        assertThat(selection.modelId).isEqualTo("deepseek-flash")
+        assertThat(modelSettings.getStoredProviderForFeature(FeatureType.CHAT))
+            .isEqualTo(ServiceType.DEEPSEEK)
+        assertThat(modelSettings.getStoredModelForFeature(FeatureType.CHAT))
+            .isEqualTo("deepseek-flash")
+    }
+
+    fun `test deepseek dynamic models are appended and deduplicated`() {
+        val deepSeekSettings = service<DeepSeekSettings>()
+        deepSeekSettings.state.availableModels.clear()
+        deepSeekSettings.state.availableModels.add("deepseek-flash")
+        deepSeekSettings.state.availableModels.add("deepseek-reasoner")
+        try {
+            assertThat(deepSeekModelIds(FeatureType.CHAT)).containsExactly(
+                "deepseek-flash",
+                "deepseek-v4-pro",
+                "deepseek-reasoner"
+            )
+            assertThat(modelSettings.getModelDisplayName(ServiceType.DEEPSEEK, "deepseek-reasoner"))
+                .isEqualTo("deepseek-reasoner")
+            assertThat(deepSeekModelIds(FeatureType.CODE_COMPLETION))
+                .containsExactly("deepseek-flash")
+        } finally {
+            deepSeekSettings.state.availableModels.clear()
+        }
+    }
+
     fun `test migrateMissingProviderInformation updates missing providers`() {
         val state = ModelSettingsState()
         val detailsState = ModelDetailsState()
@@ -409,6 +471,18 @@ class ModelSettingsTest : IntegrationTest() {
     private fun customModelNames(featureType: FeatureType): List<String> {
         return modelSettings.getAvailableModels(featureType)
             .filter { it.provider == ServiceType.CUSTOM_OPENAI }
+            .map { it.displayName }
+    }
+
+    private fun deepSeekModelIds(featureType: FeatureType): List<String> {
+        return modelSettings.getAvailableModels(featureType)
+            .filter { it.provider == ServiceType.DEEPSEEK }
+            .map { it.modelId }
+    }
+
+    private fun deepSeekDisplayNames(featureType: FeatureType): List<String> {
+        return modelSettings.getAvailableModels(featureType)
+            .filter { it.provider == ServiceType.DEEPSEEK }
             .map { it.displayName }
     }
 

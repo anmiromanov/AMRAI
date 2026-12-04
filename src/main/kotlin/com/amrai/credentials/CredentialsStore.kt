@@ -112,6 +112,10 @@ object CredentialsStore {
             override val value: String = "GOOGLE_API_KEY"
         }
 
+        data object DeepSeekApiKey : CredentialKey() {
+            override val value: String = "DEEPSEEK_API_KEY"
+        }
+
         data object OllamaApikey : CredentialKey() {
             override val value: String = "OLLAMA_API_KEY"
         }

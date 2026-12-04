@@ -10,6 +10,7 @@ import com.amrai.CodeGPTBundle
 import com.amrai.settings.service.codegpt.CodeGPTServiceConfigurable
 import com.amrai.settings.service.codegpt.CodeGPTServiceForm
 import com.amrai.settings.service.custom.CustomServiceConfigurable
+import com.amrai.settings.service.deepseek.DeepSeekSettingsConfigurable
 import com.amrai.settings.service.google.GoogleSettingsConfigurable
 import com.amrai.settings.service.ollama.OllamaSettingsConfigurable
 import javax.swing.JPanel
@@ -36,6 +37,7 @@ class ServiceConfigurableComponent {
             "Custom OpenAI" to CustomServiceConfigurable::class.java,
             "Anthropic" to AnthropicServiceConfigurable::class.java,
             "Google" to GoogleSettingsConfigurable::class.java,
+            "DeepSeek" to DeepSeekSettingsConfigurable::class.java,
             "Mistral" to MistralServiceConfigurable::class.java,
             "LLaMA C/C++" to LlamaServiceConfigurable::class.java,
             "Ollama" to OllamaSettingsConfigurable::class.java,

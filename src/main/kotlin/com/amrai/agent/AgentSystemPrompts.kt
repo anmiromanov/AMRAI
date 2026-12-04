@@ -41,6 +41,7 @@ internal object AgentSystemPrompts {
                     createOpenAiSystemPrompt(projectPath)
                 }
             }
+            ServiceType.DEEPSEEK -> createOpenAiSystemPrompt(projectPath)
             else -> createAnthropicSystemPrompt(projectPath)
         }
         val skillsSection = buildSkillsSection(project)

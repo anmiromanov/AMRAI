@@ -722,8 +722,14 @@ class UserInputPanel @JvmOverloads constructor(
             ServiceType.OLLAMA -> true
 
             ServiceType.PROXYAI -> isCodeGPTModelSupported(currentModel)
+            ServiceType.DEEPSEEK -> isDeepSeekVisionSupported(currentModel)
             else -> false
         }
+    }
+
+    private fun isDeepSeekVisionSupported(modelCode: String): Boolean {
+        val model = ModelSettings.getInstance().findModel(ServiceType.DEEPSEEK, modelCode)
+        return model?.llmModel?.capabilities?.any { it is LLMCapability.Vision.Image } == true
     }
 
     private fun isCodeGPTModelSupported(modelCode: String): Boolean {
