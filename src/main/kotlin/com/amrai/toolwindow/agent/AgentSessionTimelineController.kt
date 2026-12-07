@@ -1070,9 +1070,7 @@ internal class AgentSessionTimelineController(
         point: RunTimelinePoint
     ): SeededSessionState? {
         val checkpointRef = point.checkpointRef ?: return null
-        val checkpoint = historyService.listCheckpoints(checkpointRef.agentId).firstOrNull()
-            ?: historyService.loadCheckpoint(checkpointRef)
-            ?: return null
+        val checkpoint = historyService.loadCheckpoint(checkpointRef) ?: return null
         val messageHistory =
             trimHistoryByNonSystemCount(checkpoint.messageHistory, point.nonSystemMessageCount)
         if (messageHistory.none { it !is PromptMessage.System }) return null

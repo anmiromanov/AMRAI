@@ -9,11 +9,17 @@ import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.project.Project
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.nio.file.Files
+import java.nio.file.Path as NioPath
 import kotlin.io.path.Path
 import ai.koog.prompt.message.Message as PromptMessage
 
@@ -27,6 +33,23 @@ class AgentCheckpointHistoryService(project: Project) {
     private val root = Path(project.basePath ?: "", ".proxyai")
     private val checkpointsRoot = root.resolve("checkpoints")
     internal val checkpointStorage = JVMFilePersistenceStorageProvider(root)
+
+    private data class AgentFolderSnapshot(
+        val agentId: String,
+        val checkpointCount: Int,
+        val latestModifiedMillis: Long
+    )
+
+    private data class CachedThreadSummary(
+        val snapshot: AgentFolderSnapshot,
+        val summary: AgentHistoryThreadSummary?
+    )
+
+    private val summaryCache = HashMap<String, CachedThreadSummary>()
+    private val summaryLoadSemaphore = Semaphore(4)
+    private val threadSummaryComparator =
+        compareByDescending<AgentHistoryThreadSummary> { it.latestCreatedAt }
+            .thenBy { it.agentId }
 
     suspend fun listThreads(limit: Int? = null): List<AgentHistoryThreadSummary> =
         withContext(Dispatchers.IO) {
@@ -42,8 +65,28 @@ class AgentCheckpointHistoryService(project: Project) {
     ): AgentHistoryPage = withContext(Dispatchers.IO) {
         val safeOffset = offset.coerceAtLeast(0)
         val safeLimit = limit.coerceAtLeast(1)
-        val summaries = loadThreadSummaries()
-        val filtered = filterSummaries(summaries, query)
+        val normalizedQuery = query.trim()
+
+        if (normalizedQuery.isBlank()) {
+            val snapshots = loadAgentFolders()
+            pruneSummaryCache(snapshots)
+            if (safeOffset >= snapshots.size) {
+                return@withContext AgentHistoryPage(emptyList(), false, snapshots.size)
+            }
+
+            val endIndex = (safeOffset + safeLimit).coerceAtMost(snapshots.size)
+            val pageItems = loadSummaries(snapshots.subList(safeOffset, endIndex))
+                .filterNotNull()
+                .sortedWith(threadSummaryComparator)
+
+            return@withContext AgentHistoryPage(
+                items = pageItems,
+                hasMore = endIndex < snapshots.size,
+                total = snapshots.size
+            )
+        }
+
+        val filtered = filterSummaries(loadThreadSummaries(), normalizedQuery)
         if (safeOffset >= filtered.size) {
             return@withContext AgentHistoryPage(emptyList(), false, filtered.size)
         }
@@ -200,29 +243,103 @@ class AgentCheckpointHistoryService(project: Project) {
         })
 
     private suspend fun loadThreadSummaries(): List<AgentHistoryThreadSummary> {
+        val snapshots = loadAgentFolders()
+        pruneSummaryCache(snapshots)
+        return loadSummaries(snapshots)
+            .filterNotNull()
+            .sortedWith(threadSummaryComparator)
+    }
+
+    private suspend fun loadAgentFolders(): List<AgentFolderSnapshot> = withContext(Dispatchers.IO) {
         if (!Files.exists(checkpointsRoot)) {
-            return emptyList()
+            return@withContext emptyList()
         }
 
-        val agentIds = withContext(Dispatchers.IO) {
-            Files.list(checkpointsRoot)
-        }.use { stream ->
-            stream
+        Files.newDirectoryStream(checkpointsRoot).use { directories ->
+            directories
+                .asSequence()
                 .filter { Files.isDirectory(it) }
-                .map { it.fileName.toString() }
+                .mapNotNull { directory ->
+                    runCatching { readAgentFolderSnapshot(directory) }.getOrNull()
+                }
+                .filter { it.checkpointCount > 0 }
+                .sortedWith(
+                    compareByDescending<AgentFolderSnapshot> { it.latestModifiedMillis }
+                        .thenBy { it.agentId }
+                )
                 .toList()
         }
+    }
 
-        return agentIds.mapNotNull { agentId ->
-            try {
-                buildSummary(agentId)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (throwable: Throwable) {
-                logger.warn("Failed to load checkpoints for agentId=$agentId", throwable)
-                null
+    private fun readAgentFolderSnapshot(directory: NioPath): AgentFolderSnapshot {
+        var checkpointCount = 0
+        var latestModified = Long.MIN_VALUE
+
+        Files.newDirectoryStream(directory).use { entries ->
+            entries.forEach { entry ->
+                if (!Files.isRegularFile(entry)) {
+                    return@forEach
+                }
+                checkpointCount += 1
+                val modified = runCatching {
+                    Files.getLastModifiedTime(entry).toMillis()
+                }.getOrDefault(0L)
+                if (modified > latestModified) {
+                    latestModified = modified
+                }
             }
-        }.sortedByDescending { it.latestCreatedAt }
+        }
+
+        return AgentFolderSnapshot(
+            agentId = directory.fileName.toString(),
+            checkpointCount = checkpointCount,
+            latestModifiedMillis = latestModified
+        )
+    }
+
+    private suspend fun loadSummaries(
+        snapshots: List<AgentFolderSnapshot>
+    ): List<AgentHistoryThreadSummary?> {
+        if (snapshots.isEmpty()) {
+            return emptyList()
+        }
+        return coroutineScope {
+            snapshots.map { snapshot ->
+                async {
+                    summaryLoadSemaphore.withPermit {
+                        loadSummary(snapshot)
+                    }
+                }
+            }.awaitAll()
+        }
+    }
+
+    private suspend fun loadSummary(snapshot: AgentFolderSnapshot): AgentHistoryThreadSummary? {
+        val cached = synchronized(summaryCache) { summaryCache[snapshot.agentId] }
+        if (cached != null && cached.snapshot == snapshot) {
+            return cached.summary
+        }
+
+        val summary = try {
+            buildSummary(snapshot.agentId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (throwable: Throwable) {
+            logger.warn("Failed to load checkpoints for agentId=${snapshot.agentId}", throwable)
+            null
+        }
+
+        synchronized(summaryCache) {
+            summaryCache[snapshot.agentId] = CachedThreadSummary(snapshot, summary)
+        }
+        return summary
+    }
+
+    private fun pruneSummaryCache(snapshots: List<AgentFolderSnapshot>) {
+        val activeAgentIds = snapshots.mapTo(HashSet()) { it.agentId }
+        synchronized(summaryCache) {
+            summaryCache.keys.retainAll(activeAgentIds)
+        }
     }
 
     private fun filterSummaries(

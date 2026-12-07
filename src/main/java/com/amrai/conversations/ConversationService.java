@@ -8,9 +8,11 @@ import com.amrai.completions.ChatToolCall;
 import com.amrai.completions.ChatCompletionParameters;
 import com.amrai.conversations.message.Message;
 import java.time.LocalDateTime;
-import java.util.Comparator;
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.jetbrains.annotations.NotNull;
@@ -30,10 +32,23 @@ public final class ConversationService {
   }
 
   public List<Conversation> getSortedConversations() {
-    return conversationState.conversations
-        .stream()
-        .sorted(Comparator.comparing(Conversation::getUpdatedOn).reversed())
-        .toList();
+    var snapshot = new ArrayList<>(conversationState.conversations);
+    var insertionOrder = new IdentityHashMap<Conversation, Integer>();
+    for (int i = 0; i < snapshot.size(); i++) {
+      insertionOrder.put(snapshot.get(i), i);
+    }
+    snapshot.sort((left, right) -> {
+      int byUpdatedOn = right.getUpdatedOn().compareTo(left.getUpdatedOn());
+      if (byUpdatedOn != 0) {
+        return byUpdatedOn;
+      }
+      // Ties are resolved by the original list order so that the most recently
+      // appended conversation stays first instead of changing between reads.
+      return Integer.compare(
+          insertionOrder.getOrDefault(right, 0),
+          insertionOrder.getOrDefault(left, 0));
+    });
+    return snapshot;
   }
 
   public Conversation createConversation() {
@@ -68,7 +83,19 @@ public final class ConversationService {
 
   public void saveMessage(@NotNull Conversation conversation, @NotNull Message message) {
     conversation.setUpdatedOn(LocalDateTime.now());
-    conversation.addMessage(message);
+    var messages = conversation.getMessages();
+    var existingIndex = -1;
+    for (int i = 0; i < messages.size(); i++) {
+      if (Objects.equals(messages.get(i).getId(), message.getId())) {
+        existingIndex = i;
+        break;
+      }
+    }
+    if (existingIndex >= 0) {
+      messages.set(existingIndex, message);
+    } else {
+      conversation.addMessage(message);
+    }
     saveConversation(conversation);
   }
 

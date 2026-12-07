@@ -21,6 +21,12 @@ class ChatCompletionConfigurationForm {
         service<ConfigurationSettings>().state.chatCompletionSettings.editorContextTagEnabled
     )
 
+    private val editorContextTagFileLimitField = PortField().apply {
+        number = EditorContextSettings.normalizeAutoFileLimit(
+            service<ConfigurationSettings>().state.chatCompletionSettings.editorContextTagFileLimit
+        )
+    }
+
     private val psiStructureCheckBox = JBCheckBox(
         CodeGPTBundle.get("configurationConfigurable.section.chatCompletion.psiStructure.title"),
         service<ConfigurationSettings>().state.chatCompletionSettings.psiStructureEnabled
@@ -65,6 +71,13 @@ class ChatCompletionConfigurationForm {
                     .comment(CodeGPTBundle.get("configurationConfigurable.section.chatCompletion.editorContextTag.description"))
             }
             row {
+                label(
+                    CodeGPTBundle.get("configurationConfigurable.section.chatCompletion.editorContextTagLimit.title"),
+                )
+                cell(editorContextTagFileLimitField)
+                    .comment(CodeGPTBundle.get("configurationConfigurable.section.chatCompletion.editorContextTagLimit.description"))
+            }
+            row {
                 cell(psiStructureCheckBox)
                     .comment(CodeGPTBundle.get("configurationConfigurable.section.chatCompletion.psiStructure.description"))
             }
@@ -95,6 +108,8 @@ class ChatCompletionConfigurationForm {
     fun resetForm(prevState: ChatCompletionSettingsState) {
         editModeByDefaultCheckBox.isSelected = prevState.chatEditModeByDefault
         editorContextTagCheckBox.isSelected = prevState.editorContextTagEnabled
+        editorContextTagFileLimitField.number =
+            EditorContextSettings.normalizeAutoFileLimit(prevState.editorContextTagFileLimit)
         psiStructureCheckBox.isSelected = prevState.psiStructureEnabled
         psiStructureAnalyzeDepthField.number = prevState.psiStructureAnalyzeDepth
         clickableLinksCheckBox.isSelected = prevState.clickableLinksEnabled
@@ -107,6 +122,8 @@ class ChatCompletionConfigurationForm {
         return ChatCompletionSettingsState().apply {
             this.chatEditModeByDefault = editModeByDefaultCheckBox.isSelected
             this.editorContextTagEnabled = editorContextTagCheckBox.isSelected
+            this.editorContextTagFileLimit =
+                EditorContextSettings.normalizeAutoFileLimit(editorContextTagFileLimitField.number)
             this.psiStructureEnabled = psiStructureCheckBox.isSelected
             this.psiStructureAnalyzeDepth = psiStructureAnalyzeDepthField.number
             this.clickableLinksEnabled = clickableLinksCheckBox.isSelected

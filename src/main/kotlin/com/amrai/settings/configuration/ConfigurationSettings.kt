@@ -45,6 +45,15 @@ object AgentConfigurationDefaults {
         value.coerceIn(MIN_MAX_AGENT_ITERATIONS, MAX_MAX_AGENT_ITERATIONS)
 }
 
+object EditorContextSettings {
+    const val DEFAULT_AUTO_FILE_LIMIT = 4
+    const val MIN_AUTO_FILE_LIMIT = 1
+    const val MAX_AUTO_FILE_LIMIT = 50
+
+    fun normalizeAutoFileLimit(value: Int): Int =
+        value.coerceIn(MIN_AUTO_FILE_LIMIT, MAX_AUTO_FILE_LIMIT)
+}
+
 class ConfigurationSettingsState : BaseState() {
     var debugModeEnabled by property(false)
     var commitMessagePrompt by string(CoreActionsState.DEFAULT_GENERATE_COMMIT_MESSAGE_PROMPT)
@@ -79,6 +88,7 @@ class ConfigurationSettingsState : BaseState() {
 class ChatCompletionSettingsState : BaseState() {
     var chatEditModeByDefault by property(false)
     var editorContextTagEnabled by property(true)
+    var editorContextTagFileLimit by property(EditorContextSettings.DEFAULT_AUTO_FILE_LIMIT)
     var psiStructureEnabled by property(true)
     var psiStructureAnalyzeDepth by property(3)
     var clickableLinksEnabled by property(true)

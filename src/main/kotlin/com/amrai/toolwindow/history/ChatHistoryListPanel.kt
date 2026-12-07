@@ -10,14 +10,22 @@ import com.amrai.CodeGPTBundle
 import com.amrai.conversations.Conversation
 import java.awt.BorderLayout
 import java.awt.Rectangle
+import java.awt.event.ComponentAdapter
+import java.awt.event.ComponentEvent
 import java.awt.event.KeyAdapter
 import java.awt.event.KeyEvent
 import java.util.*
 import javax.swing.BoxLayout
 import javax.swing.JPanel
 import javax.swing.ScrollPaneConstants
+import javax.swing.SwingUtilities
 
 class ChatHistoryListPanel : BorderLayoutPanel() {
+
+    companion object {
+        private const val PAGE_SIZE = 40
+        private const val LOAD_MORE_THRESHOLD_PX = 120
+    }
 
     private val itemsPanel = JPanel()
     private var scrollPane = JBScrollPane(itemsPanel)
@@ -27,11 +35,21 @@ class ChatHistoryListPanel : BorderLayoutPanel() {
     private var onConversationDoubleClicked: ((Conversation) -> Unit)? = null
     private var onConversationDeleted: ((Conversation) -> Unit)? = null
     private val conversationPanels = mutableMapOf<UUID, ChatHistoryItemPanel>()
+    private var renderedCount = 0
 
     init {
         setupItemsPanel()
         setupScrollPane()
         setupKeyboardSupport()
+        addComponentListener(object : ComponentAdapter() {
+            override fun componentShown(e: ComponentEvent?) {
+                ensurePageForScroll()
+            }
+
+            override fun componentResized(e: ComponentEvent?) {
+                ensurePageForScroll()
+            }
+        })
     }
 
     fun setConversations(newConversations: List<Conversation>) {
@@ -41,6 +59,14 @@ class ChatHistoryListPanel : BorderLayoutPanel() {
 
         previousSelection?.let { selected ->
             conversations.find { it.id == selected.id }?.let { setSelectedConversation(it) }
+        }
+
+        selectedConversation?.let { selected ->
+            val index = conversations.indexOfFirst { it.id == selected.id }
+            if (index >= 0) {
+                ensureRendered(index + 1)
+                conversationPanels[selected.id]?.setSelected(true)
+            }
         }
     }
 
@@ -53,6 +79,10 @@ class ChatHistoryListPanel : BorderLayoutPanel() {
             selectedConversation = conversation
 
             conversation?.let { conv ->
+                val index = conversations.indexOfFirst { it.id == conv.id }
+                if (index >= 0) {
+                    ensureRendered(index + 1)
+                }
                 conversationPanels[conv.id]?.setSelected(true)
             }
 
@@ -84,6 +114,11 @@ class ChatHistoryListPanel : BorderLayoutPanel() {
             border = null
             viewportBorder = null
             background = UIUtil.getListBackground()
+        }
+        scrollPane.verticalScrollBar.addAdjustmentListener { event ->
+            if (!event.valueIsAdjusting) {
+                ensurePageForScroll()
+            }
         }
         addToCenter(scrollPane)
     }
@@ -139,15 +174,54 @@ class ChatHistoryListPanel : BorderLayoutPanel() {
 
     private fun rebuildItems() {
         itemsPanel.removeAll()
+        conversationPanels.clear()
+        renderedCount = 0
 
         if (conversations.isEmpty()) {
             addEmptyState()
         } else {
-            addConversationItems()
+            itemsPanel.layout = BoxLayout(itemsPanel, BoxLayout.Y_AXIS)
+            appendNextPage()
         }
 
         itemsPanel.revalidate()
         itemsPanel.repaint()
+    }
+
+    private fun appendNextPage() {
+        if (renderedCount >= conversations.size) {
+            return
+        }
+
+        val endIndex = (renderedCount + PAGE_SIZE).coerceAtMost(conversations.size)
+        for (index in renderedCount until endIndex) {
+            addConversationItem(conversations[index])
+        }
+        renderedCount = endIndex
+
+        itemsPanel.revalidate()
+        itemsPanel.repaint()
+        SwingUtilities.invokeLater { ensurePageForScroll() }
+    }
+
+    private fun ensureRendered(minimumCount: Int) {
+        while (renderedCount < conversations.size && renderedCount < minimumCount) {
+            appendNextPage()
+        }
+    }
+
+    private fun ensurePageForScroll() {
+        if (renderedCount >= conversations.size) {
+            return
+        }
+        if (scrollPane.viewport.extentSize.height <= 0) {
+            return
+        }
+        val scrollbar = scrollPane.verticalScrollBar
+        val distanceToBottom = scrollbar.maximum - (scrollbar.value + scrollbar.visibleAmount)
+        if (distanceToBottom <= LOAD_MORE_THRESHOLD_PX) {
+            appendNextPage()
+        }
     }
 
     private fun addEmptyState() {
@@ -168,29 +242,23 @@ class ChatHistoryListPanel : BorderLayoutPanel() {
         itemsPanel.add(emptyPanel, BorderLayout.CENTER)
     }
 
-    private fun addConversationItems() {
-        itemsPanel.layout = BoxLayout(itemsPanel, BoxLayout.Y_AXIS)
+    private fun addConversationItem(conversation: Conversation) {
+        val isCurrentlySelected = selectedConversation?.id == conversation.id
+        val itemPanel = ChatHistoryItemPanel(
+            conversation = conversation,
+            onClicked = {
+                setSelectedConversation(conversation)
+                onConversationDoubleClicked?.invoke(conversation)
+            },
+            onDoubleClicked = { onConversationDoubleClicked?.invoke(conversation) },
+            onDeleteClicked = { onConversationDeleted?.invoke(conversation) },
+            isSelected = isCurrentlySelected
+        )
 
-        conversationPanels.clear()
-
-        conversations.forEach { conversation ->
-            val isCurrentlySelected = selectedConversation?.id == conversation.id
-            val itemPanel = ChatHistoryItemPanel(
-                conversation = conversation,
-                onClicked = {
-                    setSelectedConversation(conversation)
-                    onConversationDoubleClicked?.invoke(conversation)
-                },
-                onDoubleClicked = { onConversationDoubleClicked?.invoke(conversation) },
-                onDeleteClicked = { onConversationDeleted?.invoke(conversation) },
-                isSelected = isCurrentlySelected
-            )
-
-            itemPanel.alignmentX = LEFT_ALIGNMENT
-            itemPanel.maximumSize =
-                java.awt.Dimension(Integer.MAX_VALUE, itemPanel.preferredSize.height)
-            itemsPanel.add(itemPanel)
-            conversationPanels[conversation.id] = itemPanel
-        }
+        itemPanel.alignmentX = LEFT_ALIGNMENT
+        itemPanel.maximumSize =
+            java.awt.Dimension(Integer.MAX_VALUE, itemPanel.preferredSize.height)
+        itemsPanel.add(itemPanel)
+        conversationPanels[conversation.id] = itemPanel
     }
 }

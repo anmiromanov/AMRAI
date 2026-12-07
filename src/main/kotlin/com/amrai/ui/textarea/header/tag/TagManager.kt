@@ -3,9 +3,15 @@ package com.amrai.ui.textarea.header.tag
 import com.intellij.openapi.application.runInEdt
 import com.intellij.openapi.editor.SelectionModel
 import com.intellij.openapi.vfs.VirtualFile
+import com.amrai.settings.configuration.ConfigurationSettings
+import com.amrai.settings.configuration.EditorContextSettings
 import java.util.concurrent.CopyOnWriteArraySet
 
-class TagManager {
+class TagManager(
+    private val maxAutoEditorTags: () -> Int = {
+        ConfigurationSettings.getState().chatCompletionSettings.editorContextTagFileLimit
+    }
+) {
 
     private val tags = mutableSetOf<TagDetails>()
     private val listeners = CopyOnWriteArraySet<TagManagerListener>()
@@ -48,9 +54,9 @@ class TagManager {
                     .filterIsInstance<EditorTagDetails>()
                     .filterNot { it.selected }
                     .sortedBy { it.createdOn }
-                if (unselectedEditorTags.size == 2) {
-                    remove(unselectedEditorTags.first())
-                }
+                val limit = EditorContextSettings.normalizeAutoFileLimit(maxAutoEditorTags())
+                val excess = (unselectedEditorTags.size - limit + 1).coerceAtLeast(0)
+                unselectedEditorTags.take(excess).forEach { remove(it) }
             }
 
             tags.add(tagDetails)

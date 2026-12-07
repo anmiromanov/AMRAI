@@ -29,6 +29,7 @@ import com.amrai.CodeGPTBundle
 import com.amrai.EditorNotifier
 import com.amrai.settings.ProxyAISettingsService
 import com.amrai.settings.configuration.ConfigurationSettings
+import com.amrai.settings.configuration.EditorContextSettings
 import com.amrai.settings.service.FeatureType
 import com.amrai.toolwindow.chat.ChatContextSupport
 import com.amrai.toolwindow.chat.ui.textarea.TotalTokensPanel
@@ -67,7 +68,6 @@ class UserInputHeaderPanel(
 ) : JPanel(WrapLayout(FlowLayout.LEFT, 4, 4)), TagManagerListener, McpTagUpdateListener {
 
     companion object {
-        private const val INITIAL_VISIBLE_FILES = 2
         private const val REFERENCED_FILES_REFRESH_DELAY_MS = 250L
     }
 
@@ -295,9 +295,15 @@ class UserInputHeaderPanel(
                 )
             }
 
+            val autoTagFileLimit = EditorContextSettings.normalizeAutoFileLimit(
+                ConfigurationSettings.getState()
+                    .chatCompletionSettings
+                    .editorContextTagFileLimit
+            )
+
             EditorUtil.getOpenLocalFiles(project)
                 .filterNot { it == selectedFile }
-                .take(INITIAL_VISIBLE_FILES)
+                .take(autoTagFileLimit)
                 .forEach {
                     addTag(EditorTagDetails(it).apply { selected = false })
                 }

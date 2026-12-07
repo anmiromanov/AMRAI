@@ -117,6 +117,158 @@ class AgentCheckpointHistoryServiceTest : IntegrationTest() {
         }
     }
 
+    fun testLoadCheckpointKeepsMessageOrderForOlderReference() {
+        runBlocking {
+            val storage = storage()
+            val agentId = "agent-order-${UUID.randomUUID()}"
+            val expectedHistory = listOf(
+                Message.User("First prompt", RequestMetaInfo.Empty),
+                Message.Assistant("First answer", ResponseMetaInfo.Empty),
+                Message.User("Second prompt", RequestMetaInfo.Empty),
+                Message.Tool.Call(
+                    id = "call-1",
+                    tool = "Read",
+                    content = """{"file_path":"Main.kt"}""",
+                    metaInfo = ResponseMetaInfo.Empty
+                ),
+                Message.Tool.Result(
+                    id = "call-1",
+                    tool = "Read",
+                    content = "file content",
+                    metaInfo = RequestMetaInfo.Empty
+                ),
+                Message.Reasoning(
+                    content = "Reasoning after tool",
+                    metaInfo = ResponseMetaInfo.Empty
+                ),
+                Message.Assistant("Second answer", ResponseMetaInfo.Empty)
+            )
+
+            storage.saveCheckpoint(
+                agentId,
+                checkpoint(
+                    checkpointId = "older",
+                    createdAt = Instant.parse("2026-02-04T00:10:00Z"),
+                    nodePath = "$agentId/single_run/nodeExecuteTool",
+                    history = expectedHistory
+                )
+            )
+            storage.saveCheckpoint(
+                agentId,
+                checkpoint(
+                    checkpointId = "newer",
+                    createdAt = Instant.parse("2026-02-04T00:20:00Z"),
+                    nodePath = "$agentId/single_run/nodeExecuteTool",
+                    history = listOf(
+                        Message.User("Newer prompt", RequestMetaInfo.Empty),
+                        Message.Assistant("Newer answer", ResponseMetaInfo.Empty)
+                    )
+                )
+            )
+
+            val loaded = historyService().loadCheckpoint(CheckpointRef(agentId, "older"))
+
+            assertThat(loaded).isNotNull
+            assertThat(loaded!!.checkpointId).isEqualTo("older")
+            assertThat(loaded.messageHistory.map(::messageSignature))
+                .containsExactly(
+                    "user:First prompt",
+                    "assistant:First answer",
+                    "user:Second prompt",
+                    "call:call-1:Read",
+                    "result:call-1:Read",
+                    "reasoning:Reasoning after tool",
+                    "assistant:Second answer"
+                )
+        }
+    }
+
+    fun testListThreadsPageKeepsStableOrderAcrossPages() {
+        runBlocking {
+            val storage = storage()
+            val runId = "agent-page-${UUID.randomUUID()}"
+            val agentIds = (1..5).map { index -> "$runId-$index" }
+
+            agentIds.forEachIndexed { index, agentId ->
+                storage.saveCheckpoint(
+                    agentId,
+                    checkpoint(
+                        checkpointId = "page-$index",
+                        createdAt = Instant.parse("2099-01-0${index + 1}T00:00:00Z"),
+                        nodePath = "$agentId/single_run/nodeExecuteTool",
+                        history = listOf(
+                            Message.User("Page prompt $index", RequestMetaInfo.Empty),
+                            Message.Assistant("Page answer $index", ResponseMetaInfo.Empty)
+                        )
+                    )
+                )
+            }
+
+            val service = historyService()
+            val first = service.listThreadsPage(runId, offset = 0, limit = 2)
+            val second = service.listThreadsPage(runId, offset = 2, limit = 2)
+            val third = service.listThreadsPage(runId, offset = 4, limit = 2)
+
+            assertThat(first.total).isEqualTo(5)
+            assertThat(first.hasMore).isTrue()
+            assertThat(second.hasMore).isTrue()
+            assertThat(third.hasMore).isFalse()
+
+            val orderedAgentIds = (first.items + second.items + third.items).map { it.agentId }
+            assertThat(orderedAgentIds)
+                .containsExactly(
+                    "$runId-5",
+                    "$runId-4",
+                    "$runId-3",
+                    "$runId-2",
+                    "$runId-1"
+                )
+            assertThat(orderedAgentIds).doesNotHaveDuplicates()
+        }
+    }
+
+    fun testListThreadsPageWithoutQueryReturnsNonOverlappingPages() {
+        runBlocking {
+            val storage = storage()
+            val runId = "agent-light-page-${UUID.randomUUID()}"
+            repeat(3) { index ->
+                val agentId = "$runId-$index"
+                storage.saveCheckpoint(
+                    agentId,
+                    checkpoint(
+                        checkpointId = "light-$index",
+                        createdAt = Instant.parse("2099-02-0${index + 1}T00:00:00Z"),
+                        nodePath = "$agentId/single_run/nodeExecuteTool",
+                        history = listOf(
+                            Message.User("Light prompt $index", RequestMetaInfo.Empty),
+                            Message.Assistant("Light answer $index", ResponseMetaInfo.Empty)
+                        )
+                    )
+                )
+            }
+
+            val service = historyService()
+            val first = service.listThreadsPage("", offset = 0, limit = 10)
+            val second = service.listThreadsPage("", offset = 10, limit = 10)
+
+            assertThat(first.total).isGreaterThanOrEqualTo(first.items.size)
+            assertThat(first.items).isNotEmpty()
+            assertThat((first.items + second.items).map { it.agentId }).doesNotHaveDuplicates()
+        }
+    }
+
+    private fun messageSignature(message: Message): String {
+        return when (message) {
+            is Message.User -> "user:${message.content}"
+            is Message.Assistant -> "assistant:${message.content}"
+            is Message.Reasoning -> "reasoning:${message.content}"
+            is Message.Tool.Call -> "call:${message.id}:${message.tool}"
+            is Message.Tool.Result -> "result:${message.id}:${message.tool}"
+            is Message.System -> "system:${message.content}"
+            else -> "other:${message.content}"
+        }
+    }
+
     fun testLoadResumeCheckpointFallsBackWhenLatestIsFinishNode() {
         runBlocking {
             val storage = storage()
