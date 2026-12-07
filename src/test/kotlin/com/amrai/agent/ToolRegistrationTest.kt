@@ -15,8 +15,8 @@ class ToolRegistrationTest {
             .mapTo(linkedSetOf()) { normalize(it.displayName) }
 
         val discovered = sequenceOf(
-            Path.of("src/main/kotlin/ee/carlrobert/codegpt/agent/tools"),
-            Path.of("src/main/kotlin/ee/carlrobert/codegpt/agent/tools/ide")
+            Path.of("src/main/kotlin/com/amrai/agent/tools"),
+            Path.of("src/main/kotlin/com/amrai/agent/tools/ide")
         ).flatMap { root ->
             Files.list(root).use { paths ->
                 paths

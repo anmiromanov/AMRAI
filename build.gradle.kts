@@ -244,6 +244,7 @@ tasks {
     }
 
     test {
+        useJUnitPlatform()
         exclude("**/testsupport/*")
         testLogging {
             events("started", "passed", "skipped", "failed")
