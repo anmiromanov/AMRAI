@@ -2,6 +2,8 @@ package com.amrai.agent
 
 import ai.koog.agents.snapshot.providers.file.JVMFilePersistenceStorageProvider
 import ai.koog.prompt.message.Message
+import ai.koog.prompt.message.RequestMetaInfo
+import ai.koog.prompt.message.ResponseMetaInfo
 import com.intellij.openapi.components.service
 import com.amrai.credentials.CredentialsStore.CredentialKey.DeepSeekApiKey
 import com.amrai.credentials.CredentialsStore.setCredential
@@ -122,6 +124,63 @@ class DeepSeekAgentIntegrationTest : IntegrationTest() {
         assertThat(result.output).contains("All done.")
     }
 
+    /**
+     * Rollback/checkpoint restore feeds a previously persisted history to the next run. The
+     * reasoning that belonged to a restored tool-call assistant turn must be sent back verbatim,
+     * otherwise DeepSeek rejects the request with HTTP 400 while `tools` are present.
+     */
+    fun testDeepSeekAgentKeepsRestoredCheckpointReasoningAfterRollback() {
+        setCredential(DeepSeekApiKey, "TEST_API_KEY")
+        service<ModelSettings>().setModel(FeatureType.AGENT, "deepseek-flash", ServiceType.DEEPSEEK)
+
+        val sessionId = "session-${UUID.randomUUID()}"
+        val restoredReasoning = "Restored chain of thought from the checkpoint."
+        val restoredHistory = listOf(
+            Message.System("System prompt of the restored session.", RequestMetaInfo.Empty),
+            Message.User("Restored task", RequestMetaInfo.Empty),
+            Message.Assistant("Restored preamble", ResponseMetaInfo.Empty),
+            Message.Reasoning(content = restoredReasoning, metaInfo = ResponseMetaInfo.Empty),
+            Message.Tool.Call(
+                id = "call_restored",
+                tool = "Read",
+                content = """{"file_path":"a.txt"}""",
+                metaInfo = ResponseMetaInfo.Empty
+            ),
+            Message.Tool.Result(
+                id = "call_restored",
+                tool = "Read",
+                content = "1\tfile body",
+                metaInfo = RequestMetaInfo.Empty
+            )
+        )
+        val continuations = ConcurrentHashMap<String, PendingRunContinuation>()
+        continuations[sessionId] = PendingRunContinuation(
+            messageHistory = restoredHistory,
+            input = MessageWithContext("Continue after rollback")
+        )
+
+        expectDeepSeek(
+            StreamHttpExchange { request ->
+                assertThat(request.body["tools"]).isNotNull
+                assertThat(extractPromptText(request)).contains("Continue after rollback")
+                assertThat(extractAssistantReasoningContents(request))
+                    .describedAs("the restored assistant turn must keep its reasoning_content")
+                    .contains(restoredReasoning)
+                assertHistoryToolPairing(request)
+                deepSeekTextChunks("Resumed after rollback.")
+            }
+        )
+
+        val result = runAgent(
+            provider = ServiceType.DEEPSEEK,
+            userMessage = "Continue after rollback",
+            sessionId = sessionId,
+            pendingRunContinuations = continuations
+        )
+
+        assertThat(result.output).contains("Resumed after rollback.")
+    }
+
     private fun assertHistoryToolPairing(request: RequestEntity) {
         val messages = request.body["messages"] as? List<*> ?: return
         val maps = messages.mapNotNull { it as? Map<*, *> }
@@ -139,7 +198,12 @@ class DeepSeekAgentIntegrationTest : IntegrationTest() {
             .allSatisfy { resultId -> assertThat(calledIds).contains(resultId) }
     }
 
-    private fun runAgent(provider: ServiceType, userMessage: String): AgentRunResult {
+    private fun runAgent(
+        provider: ServiceType,
+        userMessage: String,
+        sessionId: String = "session-${UUID.randomUUID()}",
+        pendingRunContinuations: ConcurrentHashMap<String, PendingRunContinuation> = ConcurrentHashMap()
+    ): AgentRunResult {
         val events = RecordingAgentEvents()
         val checkpointStorage = JVMFilePersistenceStorageProvider(createTempDirectory("deepseek-agent-test"))
         val service = ProxyAIAgent.createService(
@@ -147,9 +211,9 @@ class DeepSeekAgentIntegrationTest : IntegrationTest() {
             checkpointStorage = checkpointStorage,
             provider = provider,
             events = events,
-            sessionId = "session-${UUID.randomUUID()}",
+            sessionId = sessionId,
             pendingMessages = ConcurrentHashMap(),
-            pendingRunContinuations = ConcurrentHashMap()
+            pendingRunContinuations = pendingRunContinuations
         )
 
         var agentId: String? = null
