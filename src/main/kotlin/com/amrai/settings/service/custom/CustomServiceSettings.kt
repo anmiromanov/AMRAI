@@ -123,6 +123,11 @@ class CustomServicesSettings :
         }
     }
 
+    fun findServiceState(serviceId: String?): CustomServiceSettingsState? {
+        val id = serviceId?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        return state.services.firstOrNull { it.id == id }
+    }
+
     fun customServiceStateForFeatureType(featureType: FeatureType): CustomServiceSettingsState {
         val modelSelection = service<ModelSettings>()
         val featureSelection = modelSelection.getModelSelectionForFeature(featureType)

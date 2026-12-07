@@ -93,7 +93,7 @@ object AgentFactory {
             onAgentToolCallCompleted,
             onCreditsAvailable
         )
-        val executor = createExecutor(provider, events)
+        val executor = createExecutor(provider, events, customServiceId = modelSelection?.serviceId)
         val agentModel = modelSelection?.llmModel ?: service<ModelSettings>().getAgentModel()
         return when (agentType) {
             AgentType.GENERAL_PURPOSE -> createGeneralPurposeAgent(
@@ -146,7 +146,7 @@ object AgentFactory {
             onAgentToolCallCompleted,
             onCreditsAvailable
         )
-        val executor = createExecutor(provider)
+        val executor = createExecutor(provider, customServiceId = modelSelection?.serviceId)
         val agentModel = modelSelection?.llmModel ?: service<ModelSettings>().getAgentModel()
 
         val selected = ToolName.parse(toolNames)
@@ -197,9 +197,10 @@ object AgentFactory {
     fun createExecutor(
         provider: ServiceType,
         events: AgentEvents? = null,
-        featureType: FeatureType = FeatureType.AGENT
+        featureType: FeatureType = FeatureType.AGENT,
+        customServiceId: String? = null,
     ): PromptExecutor {
-        val llmClient = LLMClientFactory.createClient(provider, featureType)
+        val llmClient = LLMClientFactory.createClient(provider, featureType, customServiceId)
         val policy = RetryingPromptExecutor.RetryPolicy(
             maxAttempts = 5,
             initialDelay = 1.seconds,

@@ -1,6 +1,6 @@
 package com.amrai.agent.external.host
 
-import com.intellij.execution.configurations.GeneralCommandLine
+import com.amrai.util.CommandRuntimeHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,14 +23,20 @@ class DefaultAcpTerminalProcessLauncher(
         env: Map<String, String>,
         outputByteLimit: ULong?
     ): AcpTerminalProcess {
-        val process = GeneralCommandLine().apply {
-            withExePath(command)
-            withParameters(args)
-            withWorkDirectory(cwd.toFile())
-            withEnvironment(env)
-            withParentEnvironmentType(GeneralCommandLine.ParentEnvironmentType.NONE)
-            withRedirectErrorStream(true)
-        }.createProcess()
+        val resolvedCommand = CommandRuntimeHelper.resolveCommand(
+            command = command,
+            extraEnvironment = env
+        ) ?: command
+        val processCommand = CommandRuntimeHelper.buildProcessCommand(
+            command = resolvedCommand,
+            args = args
+        )
+        val process = CommandRuntimeHelper.startProcess(
+            command = processCommand,
+            cwd = cwd,
+            env = env,
+            redirectErrorStream = true
+        )
 
         return DefaultAcpTerminalProcess(
             terminalId = UUID.randomUUID().toString(),

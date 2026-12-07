@@ -14,6 +14,7 @@ import com.amrai.credentials.CredentialsStore.CredentialKey
 import com.amrai.credentials.CredentialsStore.getCredential
 import com.amrai.settings.service.FeatureType
 import com.amrai.settings.service.ServiceType
+import com.amrai.settings.service.custom.CustomServiceSettingsState
 import com.amrai.settings.service.custom.CustomServicesSettings
 import com.amrai.settings.service.llama.LlamaSettings
 import com.amrai.settings.service.ollama.OllamaSettings
@@ -36,7 +37,11 @@ object LLMClientFactory {
 
     fun supportedServiceTypes(): Set<ServiceType> = supportedServices
 
-    fun createClient(serviceType: ServiceType, featureType: FeatureType): LLMClient {
+    fun createClient(
+        serviceType: ServiceType,
+        featureType: FeatureType,
+        customServiceId: String? = null,
+    ): LLMClient {
         return when (serviceType) {
             ServiceType.PROXYAI -> {
                 val apiKey = getCredential(CredentialKey.CodeGptApiKey) ?: ""
@@ -149,8 +154,7 @@ object LLMClientFactory {
             }
 
             ServiceType.CUSTOM_OPENAI -> {
-                val state =
-                    service<CustomServicesSettings>().customServiceStateForFeatureType(featureType)
+                val state = resolveCustomServiceState(featureType, customServiceId)
                 val serviceId = state.id ?: error("No custom service configured")
                 val apiKey = getCredential(CredentialKey.CustomServiceApiKeyById(serviceId))
                     ?: ""
@@ -170,6 +174,19 @@ object LLMClientFactory {
                 }
             }
         }
+    }
+
+    /**
+     * Resolves the custom OpenAI profile to use. An explicit [customServiceId] (for example one
+     * pinned on a subagent) always wins over the profile selected for the feature.
+     */
+    internal fun resolveCustomServiceState(
+        featureType: FeatureType,
+        customServiceId: String? = null,
+        settings: CustomServicesSettings = service(),
+    ): CustomServiceSettingsState {
+        return settings.findServiceState(customServiceId)
+            ?: settings.customServiceStateForFeatureType(featureType)
     }
 
     private fun currentCodeCompletionModel(): String {

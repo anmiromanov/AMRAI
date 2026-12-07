@@ -4,7 +4,6 @@ import com.agentclientprotocol.agent.AgentInfo
 import com.agentclientprotocol.client.ClientInfo
 import com.agentclientprotocol.model.*
 import com.agentclientprotocol.transport.StdioTransport
-import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.thisLogger
@@ -41,7 +40,6 @@ import kotlinx.io.asSink
 import kotlinx.io.asSource
 import kotlinx.io.buffered
 import kotlinx.serialization.json.JsonElement
-import java.io.File
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.util.*
@@ -271,15 +269,17 @@ class ExternalAcpAgentService(private val project: Project) {
             resolvedCommand = resolvedCommand
         )
 
+        val processCommand = CommandRuntimeHelper.buildProcessCommand(
+            command = resolvedCommand,
+            args = preset.args
+        )
         val process = withContext(Dispatchers.IO) {
-            GeneralCommandLine().apply {
-                withExePath(resolvedCommand)
-                withParameters(preset.args)
-                withWorkDirectory(File(project.basePath ?: System.getProperty("user.dir")))
-                withEnvironment(enhancedEnv)
-                withParentEnvironmentType(GeneralCommandLine.ParentEnvironmentType.NONE)
-                withRedirectErrorStream(false)
-            }.createProcess()
+            CommandRuntimeHelper.startProcess(
+                command = processCommand,
+                cwd = Paths.get(project.basePath ?: System.getProperty("user.dir")),
+                env = enhancedEnv,
+                redirectErrorStream = false
+            )
         }
 
         val state = AcpProcessState(
