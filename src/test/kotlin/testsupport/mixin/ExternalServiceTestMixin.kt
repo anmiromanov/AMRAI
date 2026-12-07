@@ -80,6 +80,14 @@ interface ExternalServiceTestMixin {
         ExternalServiceMockServer.expect(Service.DEEPSEEK, exchange)
     }
 
+    /** Makes the next DeepSeek request fail with the given HTTP status and JSON error body. */
+    fun expectDeepSeekError(statusCode: Int, errorBody: String) {
+        ExternalServiceMockServer.expect(
+            Service.DEEPSEEK,
+            BasicHttpExchange { ResponseEntity(errorBody, statusCode) }
+        )
+    }
+
     companion object {
         @JvmStatic
         fun init() {

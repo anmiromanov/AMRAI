@@ -156,6 +156,9 @@ internal class SingleRunStrategyProvider : AgentRunStrategyProvider {
                 "send_compressed_history"
             ) {
                 llm.writeSession {
+                    // Compression drops old reasoning and may leave tool calls without results;
+                    // DeepSeek rejects such a history with 400.
+                    sanitizeHistoryAfterCompression()
                     requestAndPublish(
                         executor,
                         config,

@@ -6,9 +6,16 @@ import com.amrai.settings.advanced.AdvancedSettings
 import com.amrai.settings.advanced.AdvancedSettingsState
 import com.amrai.settings.configuration.ConfigurationSettings
 import io.ktor.client.*
+import io.ktor.client.call.*
 import io.ktor.client.engine.apache5.*
 import io.ktor.client.plugins.*
+import io.ktor.client.plugins.api.*
 import io.ktor.client.plugins.logging.*
+import io.ktor.client.statement.*
+import io.ktor.http.*
+import io.ktor.util.*
+import io.ktor.utils.io.*
+import kotlinx.io.readByteArray
 import org.apache.hc.client5.http.auth.AuthScope
 import org.apache.hc.client5.http.auth.UsernamePasswordCredentials
 import org.apache.hc.client5.http.impl.async.HttpAsyncClientBuilder
@@ -16,6 +23,8 @@ import org.apache.hc.client5.http.impl.auth.BasicCredentialsProvider
 import org.apache.hc.client5.http.impl.routing.DefaultProxyRoutePlanner
 import org.apache.hc.core5.http.HttpHost
 import java.net.Proxy
+import java.util.Collections
+import java.util.WeakHashMap
 
 /**
  * Provides configured Ktor HttpClient instances with proxy support for Agent mode.
@@ -25,6 +34,45 @@ object HttpClientProvider {
     private val logger = Logger.getInstance(HttpClientProvider::class.java)
 
     /**
+     * Bodies of failed responses keyed by the response they belong to. The SSE plugin throws
+     * before the body reaches Koog, so without this cache the provider's actual error message
+     * (`Missing reasoning_content ...`, `Invalid tool_call_id ...`) is lost and only the generic
+     * Ktor "Expected status code 200" text survives.
+     */
+    private val failedResponseBodies = Collections.synchronizedMap(WeakHashMap<HttpResponse, String>())
+
+    private val failedResponseBodyKey = AttributeKey<String>("AmraiFailedResponseBody")
+
+    /**
+     * Ktor's SSE plugin throws on a non-2xx status before the body is handed to the caller. This
+     * plugin snapshots the failed response (which keeps the body readable) and remembers its text
+     * so [extractDetailedErrorMessage] can surface the provider's message.
+     */
+    @OptIn(InternalAPI::class)
+    private val failedResponseBodySaving = createClientPlugin("FailedResponseBodySaving") {
+        client.plugin(HttpSend).intercept { request ->
+            val call = execute(request)
+            if (call.response.status.isSuccess()) {
+                return@intercept call
+            }
+
+            val savedCall = runCatching { call.save() }.getOrElse {
+                logger.info("Failed to save response body for ${call.request.url}: ${it.message}")
+                return@intercept call
+            }
+            // Read the saved raw content directly: bodyAsText() would run the receive pipeline,
+            // and the SSE plugin would throw again because the request is still marked as SSE.
+            val body = runCatching {
+                savedCall.response.rawContent.readBuffer().readByteArray().toString(Charsets.UTF_8)
+            }.getOrNull()
+            if (body != null) {
+                recordFailedResponseBody(savedCall.response, body)
+            }
+            savedCall
+        }
+    }
+
+    /**
      * Creates a Ktor HttpClient configured with proxy settings from AdvancedSettings.
      * Supports both HTTP and SOCKS proxies with optional authentication.
      */
@@ -32,6 +80,8 @@ object HttpClientProvider {
         val advancedSettings = AdvancedSettings.getCurrentState()
         val debugModeEnabled = ConfigurationSettings.getState().debugModeEnabled
         return HttpClient(Apache5) {
+            install(failedResponseBodySaving)
+
             engine {
                 configureProxy(advancedSettings)
             }
@@ -59,6 +109,32 @@ object HttpClientProvider {
                 }
             }
         }
+    }
+
+    /**
+     * Installs failed-response body saving on an arbitrary client, mirroring
+     * [createHttpClient]. Returns a new client; the plugin configuration is inherited by
+     * clients derived from it through [HttpClient.config].
+     */
+    fun HttpClient.installFailedResponseBodySaving(): HttpClient = config {
+        install(failedResponseBodySaving)
+    }
+
+    /** Remembers the error body of [response] for [extractDetailedErrorMessage]. */
+    fun recordFailedResponseBody(response: HttpResponse, body: String) {
+        failedResponseBodies[response] = body
+        runCatching { response.call.attributes.put(failedResponseBodyKey, body) }
+    }
+
+    /**
+     * Returns the body previously captured for [response]. The lookup goes through the call
+     * attributes too, because Ktor's SSE plugin wraps the failing response into a saved copy
+     * before throwing.
+     */
+    internal fun recordedFailedResponseBody(response: HttpResponse?): String? {
+        if (response == null) return null
+        return failedResponseBodies[response]
+            ?: runCatching { response.call.attributes.getOrNull(failedResponseBodyKey) }.getOrNull()
     }
 
     private fun Apache5EngineConfig.configureProxy(settings: AdvancedSettingsState) {

@@ -45,5 +45,11 @@ bin/
 ### VS Code ###
 .vscode/
 
+### AMRAI runtime / debugging artifacts ###
+.proxyai/
+.tmp-tools/
+.mcp-memory/
+.amrai-task-checklist.md
+
 ### Mac OS ###
 .DS_Store

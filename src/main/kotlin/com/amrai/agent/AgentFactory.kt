@@ -567,7 +567,7 @@ object AgentFactory {
         return appendableResponses
     }
 
-    private fun appendableResponses(
+    internal fun appendableResponses(
         responses: List<Message.Response>,
         provider: LLMProvider
     ): List<Message.Response> {
@@ -579,9 +579,12 @@ object AgentFactory {
                             response.hasOnlyTextContent() &&
                             response.content.isBlank() -> true
 
+                    // DeepSeek (and reasoning-capable custom OpenAI endpoints) require
+                    // reasoning_content of every assistant turn when tools are present.
                     response is Message.Reasoning &&
                             provider != LLMProvider.Google &&
-                            provider != CustomOpenAILLMClient.CustomOpenAI -> true
+                            provider != CustomOpenAILLMClient.CustomOpenAI &&
+                            provider != LLMProvider.DeepSeek -> true
 
                     else -> false
                 }
