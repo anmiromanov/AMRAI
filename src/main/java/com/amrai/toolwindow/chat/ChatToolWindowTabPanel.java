@@ -10,6 +10,7 @@ import com.intellij.openapi.application.ReadAction;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.editor.SelectionModel;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.util.io.FileUtil;
 import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.ui.AnimatedIcon;
@@ -66,6 +67,7 @@ import com.amrai.util.coroutines.CoroutineDispatchers;
 import java.awt.BorderLayout;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -359,8 +361,13 @@ public class ChatToolWindowTabPanel implements Disposable {
     }
 
     attachedFiles.forEach(attachedFile -> {
+      var attachedPath = attachedFile.getPath();
       var virtualFile = LocalFileSystem.getInstance()
-          .refreshAndFindFileByPath(attachedFile.getPath());
+          .refreshAndFindFileByPath(FileUtil.toSystemIndependentName(attachedPath));
+      if (virtualFile == null) {
+        virtualFile = LocalFileSystem.getInstance()
+            .refreshAndFindFileByIoFile(new File(attachedPath));
+      }
       if (virtualFile == null || !virtualFile.isValid()) {
         return;
       }
@@ -395,20 +402,24 @@ public class ChatToolWindowTabPanel implements Disposable {
   private ConversationAttachedFile toConversationAttachedFile(TagDetails tag) {
     if (tag instanceof EditorTagDetails editorTagDetails) {
       return new ConversationAttachedFile(
-          editorTagDetails.getVirtualFile().getPath(),
+          toAttachedFilePath(editorTagDetails.getVirtualFile()),
           tag.getSelected());
     }
     if (tag instanceof FileTagDetails fileTagDetails) {
       return new ConversationAttachedFile(
-          fileTagDetails.getVirtualFile().getPath(),
+          toAttachedFilePath(fileTagDetails.getVirtualFile()),
           tag.getSelected());
     }
     if (tag instanceof FolderTagDetails folderTagDetails) {
       return new ConversationAttachedFile(
-          folderTagDetails.getFolder().getPath(),
+          toAttachedFilePath(folderTagDetails.getFolder()),
           tag.getSelected());
     }
     return null;
+  }
+
+  private String toAttachedFilePath(VirtualFile virtualFile) {
+    return FileUtil.toSystemDependentName(virtualFile.getPath());
   }
 
   public void sendMessage(Message message, ConversationType conversationType) {

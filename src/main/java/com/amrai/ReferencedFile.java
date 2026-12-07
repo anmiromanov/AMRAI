@@ -25,12 +25,22 @@ public record ReferencedFile(String fileName, String filePath, String fileConten
   }
 
   public static ReferencedFile from(VirtualFile virtualFile) {
-    return new ReferencedFile(
-        virtualFile.getName(),
-        virtualFile.getPath(),
-        getVirtualFileContent(virtualFile),
-        virtualFile.isDirectory()
-    );
+    try {
+      boolean directory = virtualFile.isDirectory();
+      return new ReferencedFile(
+          virtualFile.getName(),
+          virtualFile.getPath(),
+          directory ? "" : getVirtualFileContent(virtualFile),
+          directory
+      );
+    } catch (Exception e) {
+      return new ReferencedFile(
+          virtualFile.getName(),
+          virtualFile.getPath(),
+          "",
+          false
+      );
+    }
   }
 
   private static String getVirtualFileContent(VirtualFile virtualFile) {

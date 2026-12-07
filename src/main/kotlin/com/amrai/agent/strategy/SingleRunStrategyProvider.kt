@@ -19,7 +19,6 @@ import ai.koog.prompt.streaming.StreamFrame
 import ai.koog.prompt.streaming.toMessageResponses
 import ai.koog.prompt.tokenizer.PromptTokenizer
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.amrai.ReferencedFile
 import com.amrai.agent.AgentEvents
 import com.amrai.agent.MessageWithContext
@@ -31,6 +30,7 @@ import com.amrai.settings.service.ServiceType
 import com.amrai.toolwindow.agent.AgentCreditsEvent
 import com.amrai.ui.textarea.TagProcessorFactory
 import com.amrai.ui.textarea.header.tag.TagDetails
+import com.amrai.util.file.FileUtil
 import java.util.*
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -74,16 +74,7 @@ internal class SingleRunStrategyProvider : AgentRunStrategyProvider {
                 SINGLE_RUN_NODE_CALL_LLM
             ) { message ->
                 llm.writeSession {
-                    val initialPromptText = if (message.tags.isNotEmpty()) {
-                        val context = buildTagContext(project, message.tags)
-                        if (context.isNotBlank()) {
-                            "$context\n\n${message.text}"
-                        } else {
-                            message.text
-                        }
-                    } else {
-                        message.text
-                    }
+                    val initialPromptText = buildUserMessageText(project, message)
 
                     appendPrompt { user(initialPromptText) }
 
@@ -122,7 +113,7 @@ internal class SingleRunStrategyProvider : AgentRunStrategyProvider {
 
                     if (pendingMessageQueue.isNotEmpty()) {
                         pendingMessageQueue.forEach {
-                            appendPrompt { user(it.text) }
+                            appendPrompt { user(buildUserMessageText(project, it)) }
                         }
                         events.onQueuedMessagesResolved()
                         pendingMessageQueue.clear()
@@ -329,6 +320,12 @@ private fun promptTokenCount(
     }
 }
 
+private fun buildUserMessageText(project: Project, message: MessageWithContext): String {
+    if (message.tags.isEmpty()) return message.text
+    val context = buildTagContext(project, message.tags)
+    return if (context.isNotBlank()) "$context\n\n${message.text}" else message.text
+}
+
 private fun buildTagContext(project: Project, tags: List<TagDetails>): String {
     val contextBuilder = StringBuilder()
     val tempMessage = ChatMessage("")
@@ -356,12 +353,12 @@ private fun buildTagContext(project: Project, tags: List<TagDetails>): String {
 
 private fun buildReferencedFilesContext(referencedFilePaths: List<String>): String {
     if (referencedFilePaths.isEmpty()) return ""
-    val vfs = LocalFileSystem.getInstance()
     val referencedFiles = referencedFilePaths
         .asSequence()
-        .mapNotNull { path -> vfs.findFileByPath(path) }
+        .mapNotNull { path -> FileUtil.resolveVirtualFile(path) }
+        .filter { file -> file.isValid && !file.isDirectory }
         .distinctBy { it.path }
-        .map { ReferencedFile.from(it) }
+        .mapNotNull { file -> runCatching { ReferencedFile.from(file) }.getOrNull() }
         .toList()
     if (referencedFiles.isEmpty()) return ""
     return CompletionRequestUtil.buildContextBlock(referencedFiles, null)

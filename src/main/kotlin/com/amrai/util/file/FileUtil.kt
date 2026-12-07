@@ -8,10 +8,10 @@ import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.util.io.FileUtil.createDirectory
 import com.intellij.openapi.vfs.JarFileSystem
 import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.VirtualFile
 import com.amrai.settings.service.llama.LlamaSettings.getLlamaModelsPath
+import com.amrai.util.EditorUtil
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -44,11 +44,12 @@ object FileUtil {
     }
 
     fun readContent(virtualFile: VirtualFile): String {
-        try {
-            return VfsUtilCore.loadText(virtualFile)
-        } catch (e: IOException) {
+        return try {
+            // Prefer the in-memory document so unsaved edits are reflected in the context.
+            EditorUtil.getFileContent(virtualFile)
+        } catch (e: Exception) {
             logger.error("Failed to read virtual file content", e)
-            return ""
+            ""
         }
     }
 

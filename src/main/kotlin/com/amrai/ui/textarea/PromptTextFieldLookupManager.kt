@@ -47,14 +47,6 @@ class PromptTextFieldLookupManager(
     ): LookupImpl {
         val lookup = createLookup(editor, emptyArray(), lookupPrefix)
         val lookupItems = lookupElements.mapNotNull { it.getUserData(LookupItem.KEY) }
-        LookupUtil.addLookupItems(
-            lookup,
-            lookupItems.mapIndexed { index, item -> item to (lookupItems.size - index).toDouble() },
-            searchText = "",
-            searchTextProvider = null,
-            matcherPrefix = lookupPrefix
-        )
-        configureLookup(lookup, isCalculating = false)
         lookup.addLookupListener(object : LookupListener {
             private var pendingCleanup: LookupSelectionCleanup? = null
 
@@ -94,7 +86,16 @@ class PromptTextFieldLookupManager(
                 }
             }
         })
-        lookup.refreshUi(false, true)
+        runReadActionBlocking {
+            LookupUtil.addLookupItems(
+                lookup,
+                lookupItems.mapIndexed { index, item -> item to (lookupItems.size - index).toDouble() },
+                searchText = "",
+                searchTextProvider = null,
+                matcherPrefix = lookupPrefix
+            )
+            configureLookup(lookup, isCalculating = false)
+        }
         lookup.showLookup()
         return lookup
     }
@@ -157,10 +158,10 @@ class PromptTextFieldLookupManager(
         )
     }
 
-    fun getSelectedLookupItemKey(lookup: LookupImpl): String? {
-        val currentItem = lookup.currentItem ?: return null
-        val lookupItem = currentItem.getUserData(LookupItem.KEY) ?: return null
-        return resultKey(lookupItem)
+    fun getSelectedLookupItemKey(lookup: LookupImpl): String? = runReadActionBlocking {
+        val currentItem = lookup.currentItem ?: return@runReadActionBlocking null
+        val lookupItem = currentItem.getUserData(LookupItem.KEY) ?: return@runReadActionBlocking null
+        resultKey(lookupItem)
     }
 
     fun restoreSelectedLookupItem(
@@ -171,13 +172,15 @@ class PromptTextFieldLookupManager(
             return
         }
 
-        val matchingItem = lookup.items.firstOrNull { element ->
-            val lookupItem = element.getUserData(LookupItem.KEY) ?: return@firstOrNull false
-            resultKey(lookupItem) == selectedKey
-        } ?: return
+        runReadActionBlocking {
+            val matchingItem = lookup.items.firstOrNull { element ->
+                val lookupItem = element.getUserData(LookupItem.KEY) ?: return@firstOrNull false
+                resultKey(lookupItem) == selectedKey
+            } ?: return@runReadActionBlocking
 
-        lookup.currentItem = matchingItem
-        lookup.ensureSelectionVisible(false)
+            lookup.currentItem = matchingItem
+            lookup.ensureSelectionVisible(false)
+        }
     }
 
     fun showSuggestionLookup(
@@ -228,7 +231,7 @@ class PromptTextFieldLookupManager(
     private fun createLookupSelectionCleanup(
         editor: Editor,
         event: LookupEvent
-    ): LookupSelectionCleanup {
+    ): LookupSelectionCleanup = runReadActionBlocking {
         val token = AtLookupToken.from(editor)
         val item = event.item
         val lookupItem = item?.getUserData(LookupItem.KEY)
@@ -240,7 +243,7 @@ class PromptTextFieldLookupManager(
             .filter { it.isNotEmpty() }
             .sortedByDescending { it.length }
 
-        return LookupSelectionCleanup(token?.startOffset, lookupStrings)
+        LookupSelectionCleanup(token?.startOffset, lookupStrings)
     }
 
     private fun removeLookupTextLater(
@@ -327,20 +330,22 @@ class PromptTextFieldLookupManager(
             return 0
         }
 
-        val selectedKey = getSelectedLookupItemKey(lookup)
-        lookup.arranger = LookupArranger.DefaultArranger()
-        LookupUtil.addLookupItems(
-            lookup,
-            results.mapIndexed { index, result ->
-                result to resultPriority(result, index, results.size)
-            },
-            searchText,
-            searchTextProvider,
-            matcherPrefix
-        )
-        configureLookup(lookup, isCalculating)
-        restoreSelectedLookupItem(lookup, selectedKey)
-        return results.size
+        return runReadActionBlocking {
+            val selectedKey = getSelectedLookupItemKey(lookup)
+            lookup.arranger = LookupArranger.DefaultArranger()
+            LookupUtil.addLookupItems(
+                lookup,
+                results.mapIndexed { index, result ->
+                    result to resultPriority(result, index, results.size)
+                },
+                searchText,
+                searchTextProvider,
+                matcherPrefix
+            )
+            configureLookup(lookup, isCalculating)
+            restoreSelectedLookupItem(lookup, selectedKey)
+            results.size
+        }
     }
 
     private fun configureLookup(

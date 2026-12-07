@@ -7,14 +7,21 @@ import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.application.runInEdt
 import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.Editor
+import com.intellij.openapi.editor.EditorFactory
 import com.intellij.openapi.editor.EditorKind
 import com.intellij.openapi.editor.SelectionModel
+import com.intellij.openapi.editor.event.DocumentEvent
+import com.intellij.openapi.editor.event.DocumentListener
+import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManagerEvent
 import com.intellij.openapi.fileEditor.FileEditorManagerListener
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.JBMenuItem
 import com.intellij.openapi.ui.JBPopupMenu
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.openapi.vfs.VirtualFileManager
+import com.intellij.openapi.vfs.newvfs.BulkFileListener
+import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.ui.components.JBLabel
 import com.intellij.util.IconUtil
 import com.intellij.util.ui.JBUI
@@ -36,7 +43,9 @@ import com.amrai.util.EditorUtil
 import com.amrai.util.EditorUtil.getSelectedEditor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.awt.*
 import java.awt.datatransfer.StringSelection
@@ -59,6 +68,7 @@ class UserInputHeaderPanel(
 
     companion object {
         private const val INITIAL_VISIBLE_FILES = 2
+        private const val REFERENCED_FILES_REFRESH_DELAY_MS = 250L
     }
 
     private val emptyText = JBLabel(CodeGPTBundle.get("userInput.noContextIncluded")).apply {
@@ -107,6 +117,7 @@ class UserInputHeaderPanel(
 
     private val backgroundScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
     private val settingsService = project.service<ProxyAISettingsService>()
+    private var referencedFilesRefreshJob: Job? = null
 
     init {
         tagManager.addListener(this)
@@ -305,16 +316,68 @@ class UserInputHeaderPanel(
         }
     }
 
+    /**
+     * Re-reads referenced file contents shortly after an edit so the context view and token
+     * accounting stay in sync with the latest document state.
+     */
+    private fun scheduleReferencedFilesRefresh() {
+        referencedFilesRefreshJob?.cancel()
+        referencedFilesRefreshJob = backgroundScope.launch {
+            delay(REFERENCED_FILES_REFRESH_DELAY_MS)
+            val selectedTags = getSelectedTags()
+            val referencedFileContents =
+                ChatContextSupport.getReferencedFiles(project, selectedTags)
+                    .map { it.fileContent }
+            runInEdt {
+                totalTokensPanel.updateReferencedFilesTokens(referencedFileContents)
+            }
+        }
+    }
+
+    private fun isReferencedFile(file: VirtualFile): Boolean {
+        val filePath = file.path
+        return getSelectedTags().any { tag ->
+            when (tag) {
+                is FileTagDetails -> tag.virtualFile == file
+                is EditorTagDetails -> tag.virtualFile == file
+                is FolderTagDetails -> {
+                    val folderPath = tag.folder.path
+                    filePath == folderPath || filePath.startsWith("$folderPath/")
+                }
+
+                else -> false
+            }
+        }
+    }
+
     private fun affectsReferencedFiles(tag: TagDetails): Boolean {
         return tag is FileTagDetails || tag is EditorTagDetails || tag is FolderTagDetails
     }
 
     private fun initializeEventListeners() {
-        project.messageBus.connect().apply {
+        project.messageBus.connect(promptTextField).apply {
             subscribe(EditorNotifier.SelectionChange.TOPIC, EditorSelectionChangeListener())
             subscribe(EditorNotifier.Released.TOPIC, EditorReleasedListener())
             subscribe(FileEditorManagerListener.FILE_EDITOR_MANAGER, FileSelectionListener())
+            subscribe(VirtualFileManager.VFS_CHANGES, object : BulkFileListener {
+                override fun after(events: MutableList<out VFileEvent>) {
+                    if (events.any { event -> event.file?.let { isReferencedFile(it) } == true }) {
+                        scheduleReferencedFilesRefresh()
+                    }
+                }
+            })
         }
+        EditorFactory.getInstance().eventMulticaster.addDocumentListener(
+            object : DocumentListener {
+                override fun documentChanged(event: DocumentEvent) {
+                    val file = FileDocumentManager.getInstance().getFile(event.document)
+                    if (file != null && isReferencedFile(file)) {
+                        scheduleReferencedFilesRefresh()
+                    }
+                }
+            },
+            promptTextField
+        )
     }
 
     private class AddButton(onAdd: () -> Unit) : JButton() {

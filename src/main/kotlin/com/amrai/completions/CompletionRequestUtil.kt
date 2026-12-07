@@ -77,7 +77,7 @@ object CompletionRequestUtil {
                 append(fileContext)
                 append(structureContext.orEmpty())
             })
-            .replace("{QUESTION}", userPrompt!!)
+            .replace("{QUESTION}", userPrompt.orEmpty())
     }
 
     @JvmStatic
