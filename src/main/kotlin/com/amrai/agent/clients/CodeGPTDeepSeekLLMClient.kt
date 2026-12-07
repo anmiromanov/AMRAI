@@ -28,6 +28,9 @@ import ai.koog.prompt.streaming.requireEndFrame
 import com.amrai.agent.clients.ReasoningAwareChatCompletionRequest
 import com.amrai.agent.clients.ReasoningAwareChatCompletionRequestSerializer
 import com.amrai.codecompletions.InfillRequest
+import com.amrai.settings.configuration.ReasoningEffortDefaults
+import com.amrai.settings.configuration.ReasoningEffortLevel
+import com.amrai.settings.configuration.resolveReasoningEffortLevel
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
@@ -152,9 +155,13 @@ class CodeGPTDeepSeekLLMClient private constructor(
                 path = chatCompletionsPath,
                 request = request,
                 requestBodyType = String::class,
-                dataFilter = { it != "[DONE]" },
-                decodeStreamingResponse = { json.decodeFromString<ReasoningAwareStreamResponse>(it) },
-                processStreamingChunk = { it }
+                dataFilter = { normalizeStreamingPayload(it) != null },
+                decodeStreamingResponse = { data ->
+                    decodeReasoningAwareStreamChunk(data, json) { message ->
+                        chatLogger.warn { message }
+                    } ?: DroppableStreamChunk
+                },
+                processStreamingChunk = { chunk -> chunk.takeIf { it !== DroppableStreamChunk } }
             ).collect { send(it) }
         }
             .catch { e ->
@@ -177,6 +184,24 @@ class CodeGPTDeepSeekLLMClient private constructor(
         toolChoice: OpenAIToolChoice?,
         params: LLMParams,
         stream: Boolean
+    ): String = serializeProviderChatRequest(
+        messages = messages,
+        model = model,
+        tools = tools,
+        toolChoice = toolChoice,
+        params = params,
+        stream = stream,
+        reasoningEffortLevel = resolveReasoningEffortLevel(),
+    )
+
+    internal fun serializeProviderChatRequest(
+        messages: List<OpenAIMessage>,
+        model: LLModel,
+        tools: List<OpenAITool>?,
+        toolChoice: OpenAIToolChoice?,
+        params: LLMParams,
+        stream: Boolean,
+        reasoningEffortLevel: ReasoningEffortLevel,
     ): String {
         // DeepSeek requires a strictly alternating history and wants reasoning_content returned
         // for every assistant turn when tools are present.
@@ -186,12 +211,18 @@ class CodeGPTDeepSeekLLMClient private constructor(
             isReasoner = thinkingModel,
             hasTools = !tools.isNullOrEmpty()
         )
+        // Non-reasoner models such as `deepseek-chat` reject thinking controls with HTTP 400.
+        val effectiveParams = if (thinkingModel) {
+            params.withDeepSeekThinkingControls(reasoningEffortLevel)
+        } else {
+            params
+        }
         val body = buildDeepSeekBody(
             messages = preparedMessages,
             model = model,
             tools = tools,
             toolChoice = toolChoice,
-            params = params.withDeepSeekThinkingControls(),
+            params = effectiveParams,
             stream = stream,
         )
         return ensureToolCallTypes(
@@ -252,12 +283,8 @@ class CodeGPTDeepSeekLLMClient private constructor(
         }
 
     override fun decodeStreamingResponse(data: String): ReasoningAwareStreamResponse =
-        try {
-            json.decodeFromString(data)
-        } catch (e: Exception) {
-            chatLogger.info { "DeepSeek stream decode failed: $e; payload=${data.take(2000)}" }
-            throw e
-        }
+        decodeReasoningAwareStreamChunk(data, json) { message -> chatLogger.warn { message } }
+            ?: ReasoningAwareStreamResponse()
 
     override fun processProviderChatResponse(response: DeepSeekChatResponse): List<LLMChoice> {
         require(response.choices.isNotEmpty()) { "Empty choices in response" }
@@ -467,8 +494,12 @@ class CodeGPTDeepSeekLLMClient private constructor(
         return responses
     }
 
-    private fun LLMParams.withDeepSeekThinkingControls(): LLMParams {
-        val thinkingProperties = deepSeekThinkingProperties() ?: return this
+    private fun LLMParams.withDeepSeekThinkingControls(level: ReasoningEffortLevel): LLMParams {
+        val reasoningEffort = level.toDeepSeekReasoningEffort(ReasoningEffortDefaults.DEEPSEEK)
+        val thinkingProperties = deepSeekThinkingProperties(
+            thinkingEnabled = reasoningEffort != null,
+            reasoningEffort = reasoningEffort,
+        ) ?: return this
         val merged = (additionalProperties ?: emptyMap()) + thinkingProperties
         return withAdditionalProperties(merged)
     }
@@ -494,21 +525,21 @@ class CodeGPTDeepSeekLLMClient private constructor(
         private val chatLogger = KotlinLogging.logger { }
 
         /**
-         * DeepSeek reasoning controls sent with every chat request. Thinking stays enabled and the
-         * reasoning effort is pinned to the DeepSeek default ("high") so the behaviour is explicit
-         * rather than server-driven. Returning these as additional properties lets Koog's
-         * serializer place them at the top level of the request body.
+         * DeepSeek reasoning controls sent with every chat request. Thinking stays enabled unless
+         * the user selected "off", and the reasoning effort follows the configured level (DeepSeek
+         * defaults to "high"). Returning these as additional properties lets Koog's serializer
+         * place them at the top level of the request body.
          */
         internal fun deepSeekThinkingProperties(
             thinkingEnabled: Boolean = true,
-            reasoningEffort: String = "high",
+            reasoningEffort: String? = ReasoningEffortDefaults.DEEPSEEK,
         ): Map<String, JsonElement>? {
             return buildMap {
                 put(
                     "thinking",
                     buildJsonObject { put("type", if (thinkingEnabled) "enabled" else "disabled") }
                 )
-                if (thinkingEnabled) {
+                if (thinkingEnabled && reasoningEffort != null) {
                     put("reasoning_effort", JsonPrimitive(reasoningEffort))
                 }
             }
@@ -524,6 +555,7 @@ class CodeGPTDeepSeekLLMClient private constructor(
             tools: List<OpenAITool>? = null,
             modelId: String = "deepseek-flash",
             stream: Boolean = false,
+            reasoningEffortLevel: ReasoningEffortLevel = resolveReasoningEffortLevel(),
         ): String {
             val client = CodeGPTDeepSeekLLMClient(
                 apiKey = "test",
@@ -538,6 +570,7 @@ class CodeGPTDeepSeekLLMClient private constructor(
                     toolChoice = null,
                     params = params,
                     stream = stream,
+                    reasoningEffortLevel = reasoningEffortLevel,
                 )
             } finally {
                 (client as LLMClient).close()
@@ -553,6 +586,7 @@ class CodeGPTDeepSeekLLMClient private constructor(
             modelId: String = "deepseek-flash",
             stream: Boolean = false,
             tools: List<OpenAITool>? = null,
+            reasoningEffortLevel: ReasoningEffortLevel = resolveReasoningEffortLevel(),
         ): String {
             val client = CodeGPTDeepSeekLLMClient(
                 apiKey = "test",
@@ -569,6 +603,7 @@ class CodeGPTDeepSeekLLMClient private constructor(
                     toolChoice = null,
                     params = prompt.params,
                     stream = stream,
+                    reasoningEffortLevel = reasoningEffortLevel,
                 )
             } finally {
                 (client as LLMClient).close()

@@ -40,6 +40,7 @@ import com.amrai.ui.IconActionButton
 import com.amrai.ui.OverlayUtil
 import com.amrai.ui.components.BadgeChip
 import com.amrai.ui.components.InlineEditChips
+import com.amrai.ui.components.ReasoningEffortComboBoxAction
 import com.amrai.ui.components.TokenUsageCounterPanel
 import com.amrai.ui.dnd.FileDragAndDrop
 import com.amrai.ui.textarea.header.UserInputHeaderPanel
@@ -77,6 +78,7 @@ class UserInputPanel @JvmOverloads constructor(
     private val conversationIdProvider: (() -> UUID?)? = null,
     private val onStartSessionTimeline: (() -> Unit)? = null,
     private val modelSelectorComponentFactory: ((UserInputPanel) -> JComponent)? = null,
+    private val reasoningEffortComponentFactory: ((UserInputPanel) -> JComponent)? = null,
     private val secondaryFooterComponentFactory: ((UserInputPanel) -> JComponent)? = null,
     private val secondaryFooterComponentVisibilityProvider: (() -> Boolean)? = null,
     private val promptEnhancerVisibilityProvider: (() -> Boolean)? = null,
@@ -127,6 +129,7 @@ class UserInputPanel @JvmOverloads constructor(
 
     private var footerPanelRef: JPanel? = null
     private var modelSelectorComponentRef: JComponent? = null
+    private var reasoningEffortComponentRef: JComponent? = null
     private var secondaryFooterComponentRef: JComponent? = null
     private var secondaryFooterSeparatorRef: JComponent? = null
     private val tokenUsageCounterPanel = agentTokenCounterPanel as? TokenUsageCounterPanel
@@ -617,6 +620,14 @@ class UserInputPanel @JvmOverloads constructor(
             cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
         }
         modelSelectorComponentRef = modelComboBox
+        val reasoningEffortComponent = reasoningEffortComponentFactory?.invoke(this)
+            ?: if (featureType == FeatureType.CHAT) {
+                ReasoningEffortComboBoxAction(FeatureType.CHAT, parentDisposable)
+                    .createCustomComponent()
+            } else {
+                null
+            }
+        reasoningEffortComponentRef = reasoningEffortComponent
         val secondaryFooterComponent = secondaryFooterComponentFactory?.invoke(this)?.apply {
             cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
         }
@@ -643,6 +654,9 @@ class UserInputPanel @JvmOverloads constructor(
                     panel {
                         row {
                             cell(modelComboBox).gap(RightGap.SMALL)
+                            if (reasoningEffortComponent != null) {
+                                cell(reasoningEffortComponent).gap(RightGap.SMALL)
+                            }
                             if (secondaryFooterComponent != null) {
                                 if (secondaryFooterSeparator != null) {
                                     cell(secondaryFooterSeparator).gap(RightGap.SMALL)
@@ -749,6 +763,7 @@ class UserInputPanel @JvmOverloads constructor(
         sessionTimelineButton?.isVisible = isSessionTimelineVisible
         sessionTimelineSeparator?.isVisible = isSessionTimelineVisible
         (modelSelectorComponentRef?.getClientProperty("proxyai.refreshPresentation") as? Runnable)?.run()
+        (reasoningEffortComponentRef?.getClientProperty("proxyai.refreshPresentation") as? Runnable)?.run()
         (secondaryFooterComponentRef?.getClientProperty("proxyai.refreshPresentation") as? Runnable)?.run()
         footerPanelRef?.revalidate()
         footerPanelRef?.repaint()

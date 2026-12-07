@@ -44,6 +44,7 @@ import com.amrai.toolwindow.ui.ResponseMessagePanel
 import com.amrai.toolwindow.ui.UserMessagePanel
 import com.amrai.ui.OverlayUtil
 import com.amrai.ui.UIUtil.createScrollPaneWithSmartScroller
+import com.amrai.ui.components.ReasoningEffortComboBoxAction
 import com.amrai.ui.components.TokenUsageCounterPanel
 import com.amrai.ui.queue.QueuedMessagePanel
 import com.amrai.ui.textarea.UserInputPanel
@@ -135,6 +136,7 @@ class AgentToolWindowTabPanel(
         conversationIdProvider = { conversation.id },
         onStartSessionTimeline = ::showSessionStartTimelineDialog,
         modelSelectorComponentFactory = ::createAgentModelSelector,
+        reasoningEffortComponentFactory = { createAgentReasoningEffortSelector() },
         secondaryFooterComponentFactory = ::createAgentRuntimeOptionsSelector,
         secondaryFooterComponentVisibilityProvider = { !agentSession.externalAgentId.isNullOrBlank() },
         promptEnhancerVisibilityProvider = { agentSession.externalAgentId.isNullOrBlank() },
@@ -395,6 +397,14 @@ class AgentToolWindowTabPanel(
             project.service<AgentToolWindowContentManager>()
                 .setTabStatus(sessionId, AgentToolWindowTabbedPane.TabStatus.STOPPED)
         }
+    }
+
+    private fun createAgentReasoningEffortSelector(): JComponent {
+        return ReasoningEffortComboBoxAction(
+            FeatureType.AGENT,
+            this,
+            isAvailable = { agentSession.externalAgentId.isNullOrBlank() }
+        ).createCustomComponent()
     }
 
     private fun createAgentModelSelector(inputPanel: UserInputPanel): JComponent {

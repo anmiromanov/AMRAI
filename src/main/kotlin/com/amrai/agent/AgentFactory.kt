@@ -25,7 +25,6 @@ import ai.koog.prompt.executor.clients.LLMClient
 import ai.koog.prompt.executor.clients.anthropic.AnthropicParams
 import ai.koog.prompt.executor.clients.anthropic.models.AnthropicThinking
 import ai.koog.prompt.executor.clients.openai.OpenAIResponsesParams
-import ai.koog.prompt.executor.clients.openai.base.models.ReasoningEffort
 import ai.koog.prompt.executor.clients.openai.models.ReasoningConfig
 import ai.koog.prompt.executor.clients.openai.models.ReasoningSummary
 import ai.koog.prompt.executor.model.PromptExecutor
@@ -44,6 +43,9 @@ import com.amrai.agent.credits.extractCreditsSnapshot
 import com.amrai.agent.tools.BashCommandConfirmationHandler
 import com.amrai.settings.configuration.AgentConfigurationDefaults
 import com.amrai.settings.configuration.ConfigurationSettings
+import com.amrai.settings.configuration.ReasoningEffortDefaults
+import com.amrai.settings.configuration.resolveReasoningEffortLevel
+import com.amrai.settings.configuration.supportsExplicitReasoning
 import com.amrai.settings.hooks.HookManager
 import com.amrai.settings.models.LLMClientFactory
 import com.amrai.settings.models.ModelSelection
@@ -238,10 +240,10 @@ object AgentFactory {
 
     private fun Prompt.withReasoningParams(model: LLModel): Prompt {
         val params = when (model.provider) {
-            LLMProvider.OpenAI -> params.withOpenAIReasoning()
+            LLMProvider.OpenAI -> params.withOpenAIReasoning(model)
             CustomOpenAILLMClient.CustomOpenAI -> {
                 if (model.supports(LLMCapability.OpenAIEndpoint.Responses)) {
-                    params.withOpenAIReasoning()
+                    params.withOpenAIReasoning(model)
                 } else {
                     params
                 }
@@ -254,7 +256,7 @@ object AgentFactory {
         return withParams(params)
     }
 
-    private fun LLMParams.withOpenAIReasoning(): LLMParams {
+    private fun LLMParams.withOpenAIReasoning(model: LLModel): LLMParams {
         val base = when (this) {
             is OpenAIResponsesParams -> this
             else -> OpenAIResponsesParams(
@@ -268,9 +270,17 @@ object AgentFactory {
                 additionalProperties = additionalProperties
             )
         }
+        // An explicit reasoning config (for example from a custom service body) always wins.
+        if (base.reasoning != null) return base
+        if (!model.supportsExplicitReasoning()) return base
+
+        val effort = resolveReasoningEffortLevel()
+            .toOpenAIReasoningEffort(ReasoningEffortDefaults.OPENAI)
+            ?: return base
+
         return base.copy(
-            reasoning = base.reasoning ?: ReasoningConfig(
-                effort = ReasoningEffort.MEDIUM,
+            reasoning = ReasoningConfig(
+                effort = effort,
                 summary = ReasoningSummary.AUTO
             )
         )

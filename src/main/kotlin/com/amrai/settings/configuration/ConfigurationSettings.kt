@@ -1,6 +1,7 @@
 package com.amrai.settings.configuration
 
 import com.intellij.openapi.components.*
+import com.intellij.openapi.application.ApplicationManager
 import com.amrai.CodeGPTBundle
 import com.amrai.actions.editor.EditorActionsUtil
 import com.amrai.settings.prompts.CoreActionsState
@@ -19,6 +20,17 @@ class ConfigurationSettings :
         fun getState(): ConfigurationSettingsState {
             return service<ConfigurationSettings>().state
         }
+
+        @JvmStatic
+        fun setReasoningEffort(level: ReasoningEffortLevel) {
+            val settings = service<ConfigurationSettings>()
+            if (settings.state.reasoningEffort == level) return
+
+            settings.state.reasoningEffort = level
+            ApplicationManager.getApplication().messageBus
+                .syncPublisher(ConfigurationStateListener.TOPIC)
+                .onConfigurationChanged(settings.state)
+        }
     }
 }
 
@@ -26,6 +38,8 @@ object AgentConfigurationDefaults {
     const val DEFAULT_MAX_AGENT_ITERATIONS = 1000
     const val MIN_MAX_AGENT_ITERATIONS = 10
     const val MAX_MAX_AGENT_ITERATIONS = 10000
+
+    val DEFAULT_REASONING_EFFORT = ReasoningEffortLevel.DEFAULT
 
     fun normalizeMaxAgentIterations(value: Int): Int =
         value.coerceIn(MIN_MAX_AGENT_ITERATIONS, MAX_MAX_AGENT_ITERATIONS)
@@ -37,6 +51,7 @@ class ConfigurationSettingsState : BaseState() {
     var maxTokens by property(8192)
     var temperature by property(0.1f) { max(0f, min(1f, it)) }
     var maxAgentIterations by property(AgentConfigurationDefaults.DEFAULT_MAX_AGENT_ITERATIONS)
+    var reasoningEffort by enum(AgentConfigurationDefaults.DEFAULT_REASONING_EFFORT)
     var checkForPluginUpdates by property(true)
     var checkForNewScreenshots by property(false)
     var screenshotWatchPaths by list<String>()

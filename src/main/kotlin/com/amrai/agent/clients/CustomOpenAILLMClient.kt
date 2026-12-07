@@ -246,9 +246,13 @@ class CustomOpenAILLMClient(
                 path = chatCompletionsPath,
                 request = request,
                 requestBodyType = String::class,
-                dataFilter = { it != "[DONE]" },
-                decodeStreamingResponse = { json.decodeFromString<ReasoningAwareStreamResponse>(it) },
-                processStreamingChunk = { it }
+                dataFilter = { normalizeStreamingPayload(it) != null },
+                decodeStreamingResponse = { data ->
+                    decodeReasoningAwareStreamChunk(data, json) { message ->
+                        Companion.logger.warn(message)
+                    } ?: DroppableStreamChunk
+                },
+                processStreamingChunk = { chunk -> chunk.takeIf { it !== DroppableStreamChunk } }
             ).collect { send(it) }
         }
             .catch { e ->
@@ -1406,3 +1410,94 @@ internal fun extractProviderErrorMessage(body: String): String? {
         }
     }.getOrNull()?.takeIf { it.isNotBlank() }
 }
+
+/**
+ * Marker returned by the tolerant SSE decoder for payloads that must be skipped.
+ * Streaming chunk processors compare by identity and drop it instead of failing the stream.
+ */
+internal val DroppableStreamChunk = ReasoningAwareStreamResponse()
+
+private const val MAX_LOGGED_CHUNK_LENGTH = 1000
+
+/**
+ * Normalizes a single SSE data payload:
+ * - trims surrounding whitespace and a leading UTF-8 BOM;
+ * - strips SSE field prefixes (`data:`, `event:`, `id:`, `retry:`) that some providers leave in
+ *   the payload instead of the transport, including multi-line `data:` events;
+ * - returns `null` for empty payloads and for the `[DONE]` terminator.
+ */
+internal fun normalizeStreamingPayload(raw: String?): String? {
+    val value = raw?.trim()?.trimStart('\uFEFF') ?: return null
+    if (value.isEmpty()) return null
+
+    val dataLines = value.lineSequence()
+        .map { it.trim() }
+        .mapNotNull { line ->
+            when {
+                line.isEmpty() -> null
+                line.startsWith("data:", ignoreCase = true) -> line.substringAfter(':').trimStart()
+                line.startsWith("event:", ignoreCase = true) ||
+                        line.startsWith("id:", ignoreCase = true) ||
+                        line.startsWith("retry:", ignoreCase = true) -> null
+
+                else -> line
+            }
+        }
+        .filter { it.isNotEmpty() }
+
+    val payload = dataLines.joinToString("\n").trim()
+    if (payload.isEmpty() || payload.equals("[DONE]", ignoreCase = true)) return null
+    return payload
+}
+
+/**
+ * Decodes a streaming chunk tolerantly. A malformed or partial chunk is reported through
+ * [onInvalidPayload] and skipped instead of aborting the whole stream.
+ *
+ * When one SSE event carries several line-separated JSON objects, the valid ones are merged so
+ * that one bad line does not swallow the valid deltas around it.
+ */
+internal fun decodeReasoningAwareStreamChunk(
+    raw: String?,
+    json: Json,
+    onInvalidPayload: (message: String) -> Unit,
+): ReasoningAwareStreamResponse? {
+    val payload = normalizeStreamingPayload(raw) ?: return null
+
+    val direct = runCatching { json.decodeFromString<ReasoningAwareStreamResponse>(payload) }
+    direct.getOrNull()?.let { return it }
+
+    decodeConcatenatedStreamChunks(payload, json)?.let { return it }
+
+    val error = direct.exceptionOrNull()
+    onInvalidPayload(
+        "Skipping unparseable streaming chunk: " +
+                "${error?.let { "${it::class.simpleName}: ${it.message}" } ?: "unknown error"}; " +
+                "payload=${payload.take(MAX_LOGGED_CHUNK_LENGTH)}"
+    )
+    return null
+}
+
+private fun decodeConcatenatedStreamChunks(
+    payload: String,
+    json: Json,
+): ReasoningAwareStreamResponse? {
+    val lines = payload.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+    if (lines.size <= 1) return null
+
+    val decoded = lines.mapNotNull { line ->
+        runCatching { json.decodeFromString<ReasoningAwareStreamResponse>(line) }.getOrNull()
+    }
+    if (decoded.isEmpty()) return null
+    return mergeStreamResponses(decoded)
+}
+
+private fun mergeStreamResponses(
+    responses: List<ReasoningAwareStreamResponse>
+): ReasoningAwareStreamResponse = ReasoningAwareStreamResponse(
+    choices = responses.flatMap { it.choices },
+    usage = responses.lastOrNull { it.usage != null }?.usage,
+    id = responses.firstOrNull { it.id.isNotEmpty() }?.id ?: "",
+    model = responses.firstOrNull { it.model.isNotEmpty() }?.model ?: "",
+    created = responses.firstNotNullOfOrNull { response -> response.created.takeIf { it != 0L } } ?: 0L,
+)

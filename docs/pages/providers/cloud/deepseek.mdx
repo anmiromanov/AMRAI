@@ -1,0 +1,94 @@
+# DeepSeek
+
+Website: https://platform.deepseek.com/
+
+ProxyAI includes a native DeepSeek provider for chat, agent, and coding workflows. It talks to the DeepSeek API directly, so you don't need a Custom OpenAI configuration. DeepSeek is also still available through the [Custom OpenAI](/providers/cloud/custom) preset if you already use that setup.
+
+## Getting Started
+
+Follow these steps to configure ProxyAI with your DeepSeek API key:
+
+import { Steps } from 'nextra/components'
+
+<Steps>
+  ### Create Your Account
+
+  If you don't already have one, create an account on the [DeepSeek platform](https://platform.deepseek.com/).
+
+  ### Get Your API Key
+
+  Open the [API keys page](https://platform.deepseek.com/api_keys), create a new key, and copy it to your clipboard.
+
+  ### Apply Your API Key
+
+  Configure the ProxyAI plugin to use DeepSeek:
+
+  - Go to **File > Settings/Preferences > Tools > ProxyAI > Providers > DeepSeek**.
+  - Paste your API key into the designated field.
+  - Click `Apply` or `OK` to save your changes.
+  <br/>
+
+  ### Refresh the Model List (Optional)
+
+  Click `Refresh Models` to fetch the models currently available to your key from the DeepSeek `/models` endpoint. After a successful refresh, the new models appear in the model dropdown next to the built-in ones. If the request fails, ProxyAI shows an error notification and keeps the existing list.
+</Steps>
+
+## Models
+
+The plugin ships with the following models and adds any extra models returned by `Refresh Models`:
+
+| Model | Model ID | Vision | Thinking | Context | Max Output |
+|---|---|:---:|:---:|:---:|:---:|
+| DeepSeek Flash | `deepseek-flash` | ✅ | ✅ | 1M | 32K |
+| DeepSeek V4 Pro | `deepseek-v4-pro` |  | ✅ | 1M | 32K |
+
+Both models support tool calling, tool choice, and `json_object` structured output. Models discovered through `Refresh Models` are exposed with the same capabilities as the built-in ones.
+
+## Supported Features
+
+DeepSeek can be selected as the model provider for:
+
+- **Chat** and **Agent**
+- **Auto Apply**
+- **Commit Message**
+- **Inline Edit**
+- **Lookup**
+- **Code Completion** (fill-in-the-middle, see below)
+
+Next-Edit Suggestions are **not** supported by the DeepSeek provider.
+
+## Thinking Mode
+
+Thinking is enabled by default with a high reasoning effort. When DeepSeek returns a reasoning trace, the plugin shows it in the chat separately from the final answer.
+
+In thinking mode DeepSeek ignores the `temperature` setting, so don't be surprised if changing the temperature has no visible effect.
+
+When tools are involved, every assistant turn must carry its `reasoning_content` field. The plugin preserves that field across tool loops, restores it after history compression, and drops unpaired tool calls/results so the strict DeepSeek API doesn't reject the request with HTTP 400.
+
+## Code Completion
+
+DeepSeek autocomplete uses the beta fill-in-the-middle endpoint (`/beta/completions`) and is limited to 4K tokens per completion.
+
+<Steps>
+  ### Enable Code Completions
+
+  - Go to **File > Settings/Preferences > Tools > ProxyAI > Providers > DeepSeek**.
+  - Tick the **Code Completions** checkbox and apply the changes.
+
+  ### Select the Completion Model
+
+  - Go to **File > Settings/Preferences > Tools > ProxyAI > Models**.
+  - For **Code Completion**, the DeepSeek provider offers `deepseek-flash`.
+</Steps>
+
+Autocomplete is intended for DeepSeek Flash (`deepseek-flash`). If the Code Completion selection points to another provider, the plugin falls back to `deepseek-flash` for the FIM endpoint.
+
+## Limitations
+
+- **No Next-Edit Suggestions**: the DeepSeek provider doesn't implement the Next-Edit capability.
+- **Thinking ignores temperature**: requests run with thinking enabled and a high reasoning effort.
+- **FIM is in beta**: autocomplete relies on `/beta/completions`, which is limited to 4K tokens and may change.
+
+## Alternative: Custom OpenAI
+
+If you prefer a fully manual setup, DeepSeek still works through **Providers > Custom OpenAI** with the built-in `DeepSeek` preset. See the [Custom OpenAI](/providers/cloud/custom) page for details. Existing Custom OpenAI setups keep working and don't need to be migrated.

@@ -2,7 +2,9 @@ package com.amrai.settings.configuration;
 
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.ui.ComponentValidator;
+import com.intellij.openapi.ui.ComboBox;
 import com.intellij.openapi.ui.ValidationInfo;
+import com.intellij.ui.EnumComboBoxModel;
 import com.intellij.ui.TitledSeparator;
 import com.intellij.ui.components.JBCheckBox;
 import com.intellij.ui.components.JBLabel;
@@ -12,7 +14,10 @@ import com.intellij.util.ui.FormBuilder;
 import com.intellij.util.ui.JBUI;
 import com.intellij.util.ui.components.BorderLayoutPanel;
 import com.amrai.CodeGPTBundle;
+import java.awt.Component;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.JComponent;
+import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -26,6 +31,7 @@ public class ConfigurationComponent {
   private final JBCheckBox autoFormattingCheckBox;
   private final IntegerField maxTokensField;
   private final IntegerField maxAgentIterationsField;
+  private final ComboBox<ReasoningEffortLevel> reasoningEffortComboBox;
   private final JBTextField temperatureField;
   private final CodeCompletionConfigurationForm codeCompletionForm;
   private final ChatCompletionConfigurationForm chatCompletionForm;
@@ -64,6 +70,23 @@ public class ConfigurationComponent {
     maxAgentIterationsField = new IntegerField();
     maxAgentIterationsField.setColumns(12);
     maxAgentIterationsField.setValue(configuration.getMaxAgentIterations());
+
+    reasoningEffortComboBox = new ComboBox<>(new EnumComboBoxModel<>(ReasoningEffortLevel.class));
+    reasoningEffortComboBox.setSelectedItem(configuration.getReasoningEffort());
+    reasoningEffortComboBox.setRenderer(new DefaultListCellRenderer() {
+      @Override
+      public Component getListCellRendererComponent(
+          JList<?> list,
+          Object value,
+          int index,
+          boolean isSelected,
+          boolean cellHasFocus) {
+        var displayValue =
+            value instanceof ReasoningEffortLevel level ? level.displayName() : value;
+        return super.getListCellRendererComponent(
+            list, displayValue, index, isSelected, cellHasFocus);
+      }
+    });
 
     checkForPluginUpdatesCheckBox = new JBCheckBox(
         CodeGPTBundle.get("configurationConfigurable.checkForPluginUpdates.label"),
@@ -117,6 +140,10 @@ public class ConfigurationComponent {
     var state = new ConfigurationSettingsState();
     state.setMaxTokens(maxTokensField.getValue());
     state.setMaxAgentIterations(maxAgentIterationsField.getValue());
+    var selectedReasoningEffort =
+        (ReasoningEffortLevel) reasoningEffortComboBox.getSelectedItem();
+    state.setReasoningEffort(
+        selectedReasoningEffort != null ? selectedReasoningEffort : ReasoningEffortLevel.DEFAULT);
     state.setTemperature(Float.parseFloat(temperatureField.getText()));
     state.setCheckForPluginUpdates(checkForPluginUpdatesCheckBox.isSelected());
     state.setCheckForNewScreenshots(checkForNewScreenshotsCheckBox.isSelected());
@@ -137,6 +164,7 @@ public class ConfigurationComponent {
     var configuration = ConfigurationSettings.getState();
     maxTokensField.setValue(configuration.getMaxTokens());
     maxAgentIterationsField.setValue(configuration.getMaxAgentIterations());
+    reasoningEffortComboBox.setSelectedItem(configuration.getReasoningEffort());
     temperatureField.setText(String.valueOf(configuration.getTemperature()));
     checkForPluginUpdatesCheckBox.setSelected(configuration.getCheckForPluginUpdates());
     checkForNewScreenshotsCheckBox.setSelected(configuration.getCheckForNewScreenshots());
@@ -188,6 +216,11 @@ public class ConfigurationComponent {
         "configurationConfigurable.section.assistant.maxAgentIterationsField.label",
         "configurationConfigurable.section.assistant.maxAgentIterationsField.comment",
         maxAgentIterationsField);
+    addAssistantFormLabeledComponent(
+        formBuilder,
+        "configurationConfigurable.section.assistant.reasoningEffortField.label",
+        "configurationConfigurable.section.assistant.reasoningEffortField.comment",
+        reasoningEffortComboBox);
 
     var form = formBuilder.getPanel();
     form.setBorder(JBUI.Borders.emptyLeft(16));
