@@ -2,13 +2,12 @@
 
 package com.amrai.psistructure
 
-import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
 import com.intellij.psi.PsiFile
 import com.intellij.util.io.await
+import com.amrai.compat.PluginClassAvailability
 import com.amrai.psistructure.models.ClassStructure
 import kotlinx.coroutines.*
-import org.jetbrains.kotlin.psi.KtFile
 import kotlin.coroutines.cancellation.CancellationException
 
 class PsiStructureProvider {
@@ -28,9 +27,7 @@ class PsiStructureProvider {
         var attempts = 0
         val maxAttempts = 5
 
-        val kotlinFileAnalyzerAvailable: Boolean = ApplicationManager
-            .getApplication()
-            .hasComponent(KotlinFileAnalyzer::class.java)
+        val kotlinFileAnalyzerAvailable: Boolean = PluginClassAvailability.isKotlinPsiAvailable
 
         while (result == null && attempts < maxAttempts) {
             attempts++
@@ -53,12 +50,9 @@ class PsiStructureProvider {
                         when {
                             processedPsiFiles.contains(psiFile) -> Unit
 
-                            kotlinFileAnalyzerAvailable && psiFile is KtFile -> {
+                            kotlinFileAnalyzerAvailable && KotlinPsiBridge.isKotlinFile(psiFile) -> {
                                 classStructureSet.addAll(
-                                    KotlinFileAnalyzer(
-                                        psiFileQueue = psiFileDepthQueue,
-                                        ktFile = psiFile,
-                                    ).analyze()
+                                    KotlinPsiBridge.analyze(psiFile, psiFileDepthQueue)
                                 )
                                 processedPsiFiles.add(psiFile)
                             }

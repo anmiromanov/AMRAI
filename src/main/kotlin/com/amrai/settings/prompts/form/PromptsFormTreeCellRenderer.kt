@@ -1,16 +1,16 @@
 package com.amrai.settings.prompts.form
 
-import com.intellij.ui.render.LabelBasedRenderer
 import com.amrai.Icons
 import com.amrai.settings.prompts.form.details.PersonaPromptDetails
 import java.awt.Component
 import java.awt.Font
 import javax.swing.JTree
 import javax.swing.tree.DefaultMutableTreeNode
+import javax.swing.tree.DefaultTreeCellRenderer
 
 class PromptsFormTreeCellRenderer(
     private val root: DefaultMutableTreeNode
-) : LabelBasedRenderer.Tree() {
+) : DefaultTreeCellRenderer() {
     override fun getTreeCellRendererComponent(
         tree: JTree,
         value: Any?,

@@ -1,6 +1,5 @@
 package com.amrai.codecompletions.psi
 
-import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.editor.Editor
@@ -8,14 +7,16 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiManager
 import com.amrai.EncodingManager
 import com.amrai.codecompletions.InfillContext
+import com.amrai.compat.PluginClassAvailability
 
 @Service(Service.Level.PROJECT)
 class CompletionContextService {
 
     companion object {
-        private val CONTEXT_FINDERS = mapOf(
-            "JAVA" to JavaContextFinder::class.java,
-        )
+        private fun findContextFinder(languageId: String): LanguageContextFinder? = when (languageId) {
+            "JAVA" -> if (PluginClassAvailability.isJavaPsiAvailable) JavaContextFinderProvider.get() else null
+            else -> null
+        }
     }
 
     /**
@@ -27,11 +28,8 @@ class CompletionContextService {
         return ReadAction.compute<InfillContext, Throwable> {
             val psiFile = PsiManager.getInstance(editor.project!!).findFile(editor.virtualFile!!)!!
             val psiElement = psiFile.findElementAt(offset) ?: return@compute null
-            val contextFinderClass = CONTEXT_FINDERS[psiElement.language.id]
-                ?: // No context finder for the language implemented yet
-                return@compute null
-            val contextFinder = ApplicationManager.getApplication().getService(contextFinderClass)
-                ?: // A context finder for the language exists but not available in the used IDE
+            val contextFinder = findContextFinder(psiElement.language.id)
+                ?: // No context finder for the language or it is not available in the used IDE
                 return@compute null
             val context = contextFinder.findContext(psiElement)
             val encodingManager = EncodingManager.getInstance()

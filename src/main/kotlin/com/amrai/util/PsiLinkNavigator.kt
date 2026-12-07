@@ -13,6 +13,7 @@ import com.intellij.psi.search.FilenameIndex
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.AppExecutorUtil
+import com.amrai.compat.PluginClassAvailability
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 
@@ -98,6 +99,7 @@ class PsiElementResolver : NavigationResolver() {
     }
 
     private fun findByJavaFQN(project: Project, target: String): Navigatable? {
+        if (!PluginClassAvailability.isJavaPsiAvailable) return null
         try {
             val memberSeparatorIndex = target.indexOf('#')
             val className = if (memberSeparatorIndex > 0) {
@@ -106,12 +108,7 @@ class PsiElementResolver : NavigationResolver() {
                 target
             }
 
-            val javaPsiFacade = JavaPsiFacade.getInstance(project)
-            val projectScope = GlobalSearchScope.projectScope(project)
-            val allScope = GlobalSearchScope.allScope(project)
-
-            val psiClass = javaPsiFacade.findClass(className, projectScope)
-                ?: javaPsiFacade.findClass(className, allScope)
+            val psiClass = JavaPsiClassLookup.findClass(project, className)
 
             if (psiClass != null) {
                 val memberName = if (memberSeparatorIndex > 0) {
@@ -128,8 +125,7 @@ class PsiElementResolver : NavigationResolver() {
 
             if (className.contains('$')) {
                 val innerClassFQN = className.replace('$', '.')
-                val innerClass = javaPsiFacade.findClass(innerClassFQN, projectScope)
-                    ?: javaPsiFacade.findClass(innerClassFQN, allScope)
+                val innerClass = JavaPsiClassLookup.findClass(project, innerClassFQN)
                 if (innerClass != null) {
                     return innerClass
                 }

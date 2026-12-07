@@ -13,12 +13,12 @@ import com.intellij.ui.components.JBList
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.RightGap
 import com.intellij.ui.dsl.builder.panel
-import com.intellij.ui.jcef.JBCefApp
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.components.BorderLayoutPanel
 import com.amrai.CodeGPTBundle
 import com.amrai.events.WebSearchEventDetails
-import org.cef.browser.CefRendering
+import com.amrai.ui.jcef.JcefSupport
+import com.amrai.ui.jcef.JcefWebpagePreview
 import java.awt.*
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
@@ -81,12 +81,20 @@ class WebpageList(model: DefaultListModel<WebSearchEventDetails>) :
         val index = locationToIndex(e.point)
         if (index >= 0) {
             val details = model.getElementAt(index)
-            val browser = JBCefApp.getInstance().createClient()
-                .cefClient
-                .createBrowser(details.url, CefRendering.DEFAULT, false, null)
+            val browserComponent = if (JcefSupport.isSupported) {
+                JcefWebpagePreview.createComponent(details.url)
+            } else {
+                null
+            }
+
+            if (browserComponent == null) {
+                BrowserUtil.browse(details.url)
+                e.consume()
+                return
+            }
 
             val popupPanel = BorderLayoutPanel().apply {
-                add(browser.uiComponent, BorderLayout.CENTER)
+                add(browserComponent, BorderLayout.CENTER)
                 add(panel {
                     row {
                         text(CodeGPTBundle.get("shared.escToCancel")).applyToComponent {

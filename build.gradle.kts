@@ -1,9 +1,11 @@
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.jetbrains.changelog.Changelog
 import org.jetbrains.changelog.markdownToHTML
+import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 import org.jetbrains.intellij.platform.gradle.tasks.RunIdeTask
 import org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask.FailureLevel
+import org.jetbrains.intellij.platform.gradle.tasks.aware.SplitModeAware.PluginInstallationTarget
 import java.io.FileInputStream
 import java.util.*
 
@@ -22,6 +24,11 @@ val localProperties: Properties? = if (localPropertiesFile.exists()) {
 
 val customIdePath: String? = localProperties?.getProperty("customIdePath")
 val localPlatformPath: String? = localProperties?.getProperty("localPlatformPath")
+
+// IDE compatibility matrix used by the `verifyPlugin` task. Override with -PverificationIdeVersion=2026.4.
+val verificationIdeVersion = providers.gradleProperty("verificationIdeVersion").getOrElse("2026.3")
+val includeGatewayInVerification = providers.gradleProperty("verifyGateway").map(String::toBoolean).getOrElse(false)
+val splitModeEnabled = providers.gradleProperty("splitMode").map(String::toBoolean).getOrElse(false)
 
 fun properties(key: String): Provider<String> {
     if ("win-arm64" == env) {
@@ -141,6 +148,11 @@ tasks.register<Exec>("updateSubmodules") {
 }
 
 intellijPlatform {
+    // Remote Development / JetBrains Gateway: install the plugin on both backend and frontend,
+    // otherwise settings UI is not available in the Gateway client.
+    splitMode.set(splitModeEnabled)
+    pluginInstallationTarget.set(PluginInstallationTarget.BOTH)
+
     pluginConfiguration {
         name = properties("pluginName")
         version = properties("pluginVersion").get() + "-" + properties("pluginSinceBuild").get()
@@ -181,6 +193,14 @@ intellijPlatform {
     pluginVerification {
         ides {
             current()
+            // Compatibility matrix: IntelliJ IDEA, PyCharm and GoLand (sinceBuild/untilBuild are declared in plugin.xml).
+            create(IntelliJPlatformType.IntellijIdeaCommunity, verificationIdeVersion)
+            create(IntelliJPlatformType.PyCharmCommunity, verificationIdeVersion)
+            create(IntelliJPlatformType.GoLand, verificationIdeVersion)
+            // Gateway is a thin client; enable explicitly with -PverifyGateway=true.
+            if (includeGatewayInVerification) {
+                create(IntelliJPlatformType.Gateway, verificationIdeVersion)
+            }
         }
         failureLevel = listOf(FailureLevel.COMPATIBILITY_PROBLEMS)
     }

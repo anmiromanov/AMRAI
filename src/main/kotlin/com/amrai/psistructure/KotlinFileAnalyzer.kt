@@ -2,13 +2,10 @@ package com.amrai.psistructure
 
 import com.intellij.openapi.roots.PackageIndex
 import com.intellij.psi.PsiElement
-import com.intellij.psi.PsiJavaFile
 import com.intellij.psi.PsiManager
-import com.intellij.psi.search.GlobalSearchScope
-import com.intellij.psi.search.PsiShortNamesCache
 import com.intellij.psi.util.PsiTreeUtil
+import com.amrai.compat.PluginClassAvailability
 import com.amrai.psistructure.models.*
-import org.jetbrains.kotlin.asJava.classes.KtLightClass
 import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.psi.*
 
@@ -53,15 +50,13 @@ class KotlinFileAnalyzer(
 
     private fun getDependencyFqNames(file: PsiElement): List<String> {
         val types = mutableListOf<String>()
-        when (file) {
-            is KtFile -> PsiTreeUtil.findChildrenOfType(file, KtClassOrObject::class.java)
+        when {
+            file is KtFile -> PsiTreeUtil.findChildrenOfType(file, KtClassOrObject::class.java)
                 .forEach { ktClassOrObject ->
                     types.add("${ktClassOrObject.fqName}")
                 }
 
-            is PsiJavaFile -> file.classes.forEach { javaClass ->
-                types.add("${file.packageName}.${javaClass.name}")
-            }
+            PluginClassAvailability.isJavaPsiAvailable -> types.addAll(JavaPsiDependencies.collectTypes(file))
         }
         return types
     }
@@ -296,35 +291,9 @@ class KotlinFileAnalyzer(
     }
 
     private fun putTypeToAnalyzeQueue(fqName: String) {
-        val shortName = fqName.substringAfterLast('.')
+        if (!PluginClassAvailability.isJavaPsiAvailable) return
 
-        val classes = PsiShortNamesCache.getInstance(ktFile.project)
-            .getClassesByName(shortName, GlobalSearchScope.projectScope(ktFile.project))
-
-        val foundKtFiles = classes
-            .mapNotNull { psiClass ->
-                when {
-                    psiClass is KtLightClass -> {
-                        val classQualifiedName = psiClass.kotlinOrigin?.fqName?.asString()
-                        if (classQualifiedName == fqName) {
-                            psiClass.kotlinOrigin?.containingKtFile
-                        } else {
-                            null
-                        }
-                    }
-
-                    else -> {
-                        if (psiClass.qualifiedName == fqName) {
-                            psiClass.containingFile
-                        } else {
-                            null
-                        }
-                    }
-                }
-            }
-
-        foundKtFiles.forEach { psiFile ->
-            psiFileQueue.put(psiFile, ktFile.name)
-        }
+        JavaPsiClassSearch.findFilesByQualifiedName(ktFile.project, fqName)
+            .forEach { psiFile -> psiFileQueue.put(psiFile, ktFile.name) }
     }
 }

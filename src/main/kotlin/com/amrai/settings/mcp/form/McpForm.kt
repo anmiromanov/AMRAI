@@ -19,7 +19,6 @@ import com.intellij.openapi.ui.TextFieldWithBrowseButton
 import com.intellij.ui.ToolbarDecorator
 import com.intellij.ui.components.JBTextField
 import com.intellij.ui.dsl.builder.BottomGap
-import com.intellij.ui.render.LabelBasedRenderer
 import com.intellij.ui.treeStructure.SimpleTree
 import com.intellij.util.concurrency.AppExecutorUtil
 import com.intellij.util.ui.FormBuilder
@@ -42,6 +41,7 @@ import java.awt.Font
 import javax.swing.JComponent
 import javax.swing.JTree
 import javax.swing.tree.DefaultMutableTreeNode
+import javax.swing.tree.DefaultTreeCellRenderer
 import javax.swing.tree.DefaultTreeModel
 import javax.swing.tree.TreePath
 import javax.swing.tree.TreeSelectionModel
@@ -423,7 +423,7 @@ class McpForm {
         dialog.show()
     }
 
-    private class McpTreeCellRenderer : LabelBasedRenderer.Tree() {
+    private class McpTreeCellRenderer : DefaultTreeCellRenderer() {
         override fun getTreeCellRendererComponent(
             tree: JTree,
             value: Any?,

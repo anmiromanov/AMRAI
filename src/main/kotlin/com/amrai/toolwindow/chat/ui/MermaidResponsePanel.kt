@@ -1,15 +1,13 @@
 package com.amrai.toolwindow.chat.ui
 
 import com.intellij.openapi.Disposable
-import com.intellij.openapi.util.Disposer
 import com.intellij.ui.ColorUtil
 import com.intellij.ui.JBColor
-import com.intellij.ui.jcef.JBCefApp
-import com.intellij.ui.jcef.JBCefBrowser
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.components.BorderLayoutPanel
 import com.amrai.toolwindow.visualizer.MermaidInputParser
 import com.amrai.ui.UIUtil
+import com.amrai.ui.jcef.JcefSupport
 import java.awt.Color
 import java.awt.Cursor
 import java.awt.Dimension
@@ -25,7 +23,7 @@ import javax.swing.UIManager
 
 class MermaidResponsePanel : BorderLayoutPanel(), Disposable {
 
-    private val browser: JBCefBrowser?
+    private val preview: MermaidPreview?
     private val renderDebounceTimer: Timer = Timer(RENDER_DEBOUNCE_MS) { flushRender(force = false) }.apply {
         isRepeats = false
     }
@@ -42,8 +40,9 @@ class MermaidResponsePanel : BorderLayoutPanel(), Disposable {
         applyPreferredHeight(sharedPreferredHeight)
         isOpaque = false
 
-        if (!isSupported()) {
-            browser = null
+        val createdPreview = if (isSupported()) MermaidPreviewFactory.create() else null
+        preview = createdPreview
+        if (createdPreview == null) {
             addToCenter(
                 UIUtil.createTextPane(
                     "<html><p style=\"margin: 0;\">Mermaid preview unavailable in this IDE build.</p></html>",
@@ -51,8 +50,7 @@ class MermaidResponsePanel : BorderLayoutPanel(), Disposable {
                 )
             )
         } else {
-            browser = JBCefBrowser("about:blank")
-            addToCenter(browser.component)
+            addToCenter(createdPreview.component)
             addToBottom(createResizeHandle())
             addHierarchyListener { event ->
                 if ((event.changeFlags and HierarchyEvent.SHOWING_CHANGED.toLong()) == 0L) {
@@ -66,7 +64,7 @@ class MermaidResponsePanel : BorderLayoutPanel(), Disposable {
     }
 
     fun render(source: String) {
-        if (browser == null) {
+        if (preview == null) {
             return
         }
         if (!SwingUtilities.isEventDispatchThread()) {
@@ -84,7 +82,7 @@ class MermaidResponsePanel : BorderLayoutPanel(), Disposable {
     }
 
     private fun flushRender(force: Boolean) {
-        val browser = browser ?: return
+        val preview = preview ?: return
         if (!force
             && latestMermaidSource == lastLoadedMermaidSource
             && latestDiagramTypeLabel == lastLoadedDiagramTypeLabel
@@ -97,14 +95,14 @@ class MermaidResponsePanel : BorderLayoutPanel(), Disposable {
             diagramTypeLabel = latestDiagramTypeLabel,
             theme = resolveThemePalette()
         )
-        browser.loadHTML(html)
+        preview.loadHtml(html)
         lastLoadedMermaidSource = latestMermaidSource
         lastLoadedDiagramTypeLabel = latestDiagramTypeLabel
     }
 
     override fun dispose() {
         renderDebounceTimer.stop()
-        browser?.let(Disposer::dispose)
+        preview?.dispose()
     }
 
     private fun createResizeHandle(): JPanel {
@@ -164,7 +162,7 @@ class MermaidResponsePanel : BorderLayoutPanel(), Disposable {
         """
 
         @JvmStatic
-        fun isSupported(): Boolean = JBCefApp.isSupported()
+        fun isSupported(): Boolean = JcefSupport.isSupported
 
         private var sharedPreferredHeight = DEFAULT_HEIGHT
 
