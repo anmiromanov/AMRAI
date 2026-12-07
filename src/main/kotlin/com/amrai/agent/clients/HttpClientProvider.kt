@@ -38,6 +38,10 @@ object HttpClientProvider {
      * before the body reaches Koog, so without this cache the provider's actual error message
      * (`Missing reasoning_content ...`, `Invalid tool_call_id ...`) is lost and only the generic
      * Ktor "Expected status code 200" text survives.
+     *
+     * Entries are consumed (removed) by [recordedFailedResponseBody] so that error bodies are not
+     * retained after the message has been extracted. The weak keys additionally let the GC drop
+     * entries for responses that are no longer referenced without an explicit read.
      */
     private val failedResponseBodies = Collections.synchronizedMap(WeakHashMap<HttpResponse, String>())
 
@@ -120,21 +124,35 @@ object HttpClientProvider {
         install(failedResponseBodySaving)
     }
 
-    /** Remembers the error body of [response] for [extractDetailedErrorMessage]. */
+    /**
+     * Remembers the error body of [response] for [extractDetailedErrorMessage]. The entry is removed
+     * once [recordedFailedResponseBody] reads it.
+     */
     fun recordFailedResponseBody(response: HttpResponse, body: String) {
         failedResponseBodies[response] = body
         runCatching { response.call.attributes.put(failedResponseBodyKey, body) }
     }
 
     /**
-     * Returns the body previously captured for [response]. The lookup goes through the call
+     * Returns the body previously captured for [response] and removes it from the registry, so the
+     * error text is retained only until it has been used. The lookup goes through the call
      * attributes too, because Ktor's SSE plugin wraps the failing response into a saved copy
-     * before throwing.
+     * before throwing; those attributes are shared with the original request and may outlive the
+     * response identity, so they are cleared as well.
      */
     internal fun recordedFailedResponseBody(response: HttpResponse?): String? {
         if (response == null) return null
-        return failedResponseBodies[response]
-            ?: runCatching { response.call.attributes.getOrNull(failedResponseBodyKey) }.getOrNull()
+
+        val fromRegistry = failedResponseBodies.remove(response)
+
+        val fromCallAttributes = runCatching {
+            response.call.attributes.getOrNull(failedResponseBodyKey)
+        }.getOrNull()
+        if (fromCallAttributes != null) {
+            runCatching { response.call.attributes.remove(failedResponseBodyKey) }
+        }
+
+        return fromRegistry ?: fromCallAttributes
     }
 
     private fun Apache5EngineConfig.configureProxy(settings: AdvancedSettingsState) {
