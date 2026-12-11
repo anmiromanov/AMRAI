@@ -1,6 +1,5 @@
 package com.amrai.settings
 
-import ai.koog.agents.core.tools.Tool
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.diagnostic.thisLogger
@@ -68,34 +67,23 @@ class ProxyAISettingsService(private val project: Project) {
         updateSettings { it.copy(hooks = configuration) }
     }
 
-    fun evaluateToolPermission(tool: Tool<*, *>, target: String): ToolPermissionPolicy.Decision {
+    fun evaluateToolPermission(toolName: String, targets: List<String>): ToolPermissionPolicy.Decision {
         val settings = snapshot().settings
-        val targets = permissionTargets(target)
         return ToolPermissionPolicy.evaluate(
             permissions = ToolPermissionPolicy.PermissionLists(
                 allow = settings.permissions.allow,
                 ask = settings.permissions.ask,
                 deny = settings.permissions.deny
             ),
-            toolName = tool.name,
-            targets = targets
+            toolName = toolName,
+            targets = targets.flatMap(::permissionTargets).distinct()
         )
     }
 
-    fun isToolInvocationDenied(tool: Tool<*, *>, target: String): Boolean {
-        return evaluateToolPermission(tool, target) == ToolPermissionPolicy.Decision.DENY
-    }
-
-    fun isToolInvocationWhitelisted(tool: Tool<*, *>, target: String): Boolean {
-        return evaluateToolPermission(tool, target) == ToolPermissionPolicy.Decision.ALLOW
-    }
-
-    fun hasAllowRulesForTool(toolName: String): Boolean {
-        val allows = snapshot().settings.permissions.allow
-        return allows.any { rule ->
-            val trimmed = rule.trim()
-            trimmed == toolName || trimmed.startsWith("$toolName(")
-        }
+    fun isLegacyPermissionEnforcement(): Boolean {
+        val mode = System.getProperty("amrai.permissions.enforcement")
+            ?: snapshot().settings.permissions.enforcement
+        return mode.equals("legacy", ignoreCase = true)
     }
 
     fun isPathIgnored(path: String): Boolean {
@@ -367,7 +355,8 @@ data class ProxyAISettings(
     data class Permissions(
         val allow: List<String> = emptyList(),
         val ask: List<String> = emptyList(),
-        val deny: List<String> = emptyList()
+        val deny: List<String> = emptyList(),
+        val enforcement: String = "central"
     )
 }
 

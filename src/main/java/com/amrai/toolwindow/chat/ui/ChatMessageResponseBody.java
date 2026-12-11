@@ -36,6 +36,7 @@ import com.amrai.settings.GeneralSettingsConfigurable;
 import com.amrai.settings.service.FeatureType;
 import com.amrai.settings.models.ModelSettings;
 import com.amrai.settings.service.ServiceType;
+import com.amrai.toolwindow.chat.ChatFontSize;
 import com.amrai.toolwindow.chat.editor.ResponseEditorPanel;
 import com.amrai.toolwindow.chat.editor.actions.CopyAction;
 import com.amrai.toolwindow.chat.editor.header.DefaultHeaderPanel;
@@ -57,6 +58,10 @@ import com.amrai.ui.UIUtil;
 import com.amrai.ui.hover.PsiLinkHoverPreview;
 import com.amrai.util.EditorUtil;
 import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.Container;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import javax.swing.DefaultListModel;
@@ -273,6 +278,55 @@ public class ChatMessageResponseBody extends JPanel {
 
     repaint();
     revalidate();
+  }
+
+  public void refreshFontSize() {
+    refreshFontSize(contentPanel);
+    revalidate();
+    repaint();
+  }
+
+  /**
+   * Applies every pending diff of this response and returns the number of applied diff panels.
+   */
+  public int applyAllChanges() {
+    var panels = new ArrayList<ResponseEditorPanel>();
+    collectPendingDiffPanels(contentPanel, panels);
+    panels.forEach(ResponseEditorPanel::applyAllChanges);
+    return panels.size();
+  }
+
+  public boolean hasPendingChanges() {
+    var panels = new ArrayList<ResponseEditorPanel>();
+    collectPendingDiffPanels(contentPanel, panels);
+    return !panels.isEmpty();
+  }
+
+  private static void collectPendingDiffPanels(
+      Component component,
+      List<ResponseEditorPanel> panels) {
+    if (component instanceof ResponseEditorPanel editorPanel) {
+      if (editorPanel.hasPendingDiff()) {
+        panels.add(editorPanel);
+      }
+      return;
+    }
+    if (component instanceof Container container) {
+      for (var child : container.getComponents()) {
+        collectPendingDiffPanels(child, panels);
+      }
+    }
+  }
+
+  private static void refreshFontSize(Component component) {
+    if (component instanceof JTextPane textPane) {
+      ChatFontSize.apply(textPane);
+    }
+    if (component instanceof Container container) {
+      for (var child : container.getComponents()) {
+        refreshFontSize(child);
+      }
+    }
   }
 
   private void displayErrorMessage(String message, HyperlinkListener hyperlinkListener) {
@@ -530,6 +584,8 @@ public class ChatMessageResponseBody extends JPanel {
       textPane.setCaretPosition(textPane.getDocument().getLength());
     }
     textPane.setBorder(JBUI.Borders.empty());
+
+    ChatFontSize.apply(textPane);
 
     installPopupMenu(textPane);
 

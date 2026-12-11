@@ -31,6 +31,7 @@ import com.amrai.toolwindow.chat.editor.factory.ComponentFactory.EXPANDED_KEY
 import com.amrai.toolwindow.chat.editor.factory.ComponentFactory.MIN_LINES_FOR_EXPAND
 import com.amrai.toolwindow.chat.editor.header.DefaultHeaderPanel
 import com.amrai.toolwindow.chat.editor.header.DiffHeaderPanel
+import com.amrai.toolwindow.chat.editor.state.DiffEditorState
 import com.amrai.toolwindow.chat.editor.state.EditorState
 import com.amrai.toolwindow.chat.editor.state.EditorStateManager
 import com.amrai.toolwindow.chat.parser.ReplaceWaiting
@@ -103,6 +104,16 @@ class ResponseEditorPanel(
 
     fun getEditor(): EditorEx? {
         return stateManager.getCurrentState()?.editor
+    }
+
+    fun hasPendingDiff(): Boolean {
+        return stateManager.getCurrentState() is DiffEditorState
+    }
+
+    fun applyAllChanges(): Boolean {
+        val state = stateManager.getCurrentState() as? DiffEditorState ?: return false
+        state.applyAllChanges()
+        return true
     }
 
     fun replaceEditor(oldEditor: EditorEx, newEditor: EditorEx) {

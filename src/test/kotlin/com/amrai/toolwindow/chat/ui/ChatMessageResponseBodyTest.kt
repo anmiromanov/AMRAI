@@ -1,8 +1,11 @@
 package com.amrai.toolwindow.chat.ui
 
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.EditorFactory
 import com.intellij.openapi.util.Disposer
+import com.amrai.settings.configuration.ConfigurationSettings
+import com.amrai.toolwindow.chat.ChatFontSize
 import com.amrai.toolwindow.chat.editor.ResponseEditorPanel
 import org.assertj.core.api.Assertions.assertThat
 import testsupport.IntegrationTest
@@ -66,6 +69,44 @@ class ChatMessageResponseBodyTest : IntegrationTest() {
                 Disposer.dispose(disposable)
             }
         }
+    }
+
+    fun testResponseWithoutDiffsHasNoPendingChanges() {
+        ApplicationManager.getApplication().invokeAndWait {
+            val disposable = Disposer.newDisposable()
+            try {
+                val responseBody = ChatMessageResponseBody(project, false, disposable)
+                    .withResponse("Hello")
+
+                assertThat(responseBody.hasPendingChanges()).isFalse()
+                assertThat(responseBody.applyAllChanges()).isZero()
+            } finally {
+                Disposer.dispose(disposable)
+            }
+        }
+    }
+
+    fun testRefreshFontSizeAppliesConfiguredOffset() {
+        val chatSettings = service<ConfigurationSettings>().state.chatCompletionSettings
+        val previousOffset = chatSettings.chatFontSizeOffset
+        chatSettings.chatFontSizeOffset = 2
+
+        ApplicationManager.getApplication().invokeAndWait {
+            val disposable = Disposer.newDisposable()
+            try {
+                val responseBody = ChatMessageResponseBody(project, false, disposable)
+                    .withResponse("Hello")
+
+                val textPane = findComponents(responseBody, JTextPane::class.java).first()
+                responseBody.refreshFontSize()
+
+                assertThat(textPane.font.size).isEqualTo(ChatFontSize.fontSize())
+            } finally {
+                Disposer.dispose(disposable)
+            }
+        }
+
+        chatSettings.chatFontSizeOffset = previousOffset
     }
 
     private fun <T : Component> findComponents(root: Component, type: Class<T>): List<T> {

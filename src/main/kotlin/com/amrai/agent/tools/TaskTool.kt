@@ -505,16 +505,8 @@ private fun isBuiltInAgentType(value: String): Boolean {
     }
 }
 
-private fun approvalHandler(events: AgentEvents): suspend (String, String) -> Boolean =
-    { name, details ->
-        val approvalType = ToolSpecs.approvalTypeFor(name)
-        val title = if (name.startsWith("Load skill ", ignoreCase = true)) {
-            name
-        } else {
-            "Allow $name?"
-        }
-        events.approveToolCall(ToolApprovalRequest(approvalType, title, details))
-    }
+private fun approvalHandler(events: AgentEvents): suspend (ToolApprovalRequest) -> Boolean =
+    { request -> events.approveToolCall(request) }
 
 private class ExternalSubagentEventsAdapter(
     private val delegate: AgentEvents,

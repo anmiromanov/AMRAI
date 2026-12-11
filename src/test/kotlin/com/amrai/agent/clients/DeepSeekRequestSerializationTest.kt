@@ -884,4 +884,43 @@ class DeepSeekRequestSerializationTest : IntegrationTest() {
         // The entry is removed after it has been used, so repeated access cannot grow the registry.
         assertThat(HttpClientProvider.recordedFailedResponseBody(response)).isNull()
     }
+
+    fun test37preservesmultilinereasoningverbatimwithoutduplication() {
+        val reasoning = "Step one.\n  indented line\n\nTab\tseparated."
+        val responseMeta = ResponseMetaInfo.Empty
+        val requestMeta = RequestMetaInfo.Empty
+        val prompt = prompt("verbatim-reasoning") {
+            user("do the task")
+            message(Message.Reasoning(content = reasoning, metaInfo = responseMeta))
+            message(
+                Message.Tool.Call(
+                    id = "call_1",
+                    tool = "Read",
+                    content = """{"path":"a.txt"}""",
+                    metaInfo = responseMeta
+                )
+            )
+            message(Message.Tool.Result(id = "call_1", tool = "Read", content = "body", metaInfo = requestMeta))
+        }
+        val tools = listOf(
+            OpenAITool(
+                OpenAIToolFunction(
+                    name = "Read",
+                    description = "Reads a file",
+                    parameters = buildJsonObject { put("type", JsonPrimitive("object")) }
+                )
+            )
+        )
+
+        val assistant = messagesOf(
+            CodeGPTDeepSeekLLMClient.buildPromptRequestBody(prompt, modelId = "deepseek-v4-pro", tools = tools)
+        ).single { it.getValue("role").jsonPrimitive.content == "assistant" }
+
+        assertThat(assistant.getValue("reasoning_content").jsonPrimitive.content)
+            .describedAs("reasoning must be sent back verbatim, whitespace and newlines included")
+            .isEqualTo(reasoning)
+        // The pure-reasoning turn duplicates reasoning into `content`; after merging with the tool
+        // call the content field must not leak the reasoning text.
+        assertThat(assistant.getValue("content").jsonPrimitive.content).isEmpty()
+    }
 }

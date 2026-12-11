@@ -1,6 +1,5 @@
 package com.amrai.agent
 
-import ai.koog.agents.ext.tool.shell.ShellCommandConfirmation
 import com.amrai.agent.tools.BashTool
 import com.amrai.agent.tools.ReadTool
 import com.amrai.agent.tools.WriteTool
@@ -51,7 +50,6 @@ class IgnoreRulesTest : IntegrationTest() {
 
         val tool = BashTool(
             project = project,
-            confirmationHandler = { ShellCommandConfirmation.Approved },
             sessionId = "test-session-id",
             hookManager = HookManager(project)
         )

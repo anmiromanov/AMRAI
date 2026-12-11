@@ -193,6 +193,9 @@ class DeepSeekAgentIntegrationTest : IntegrationTest() {
             .mapNotNull { it["tool_call_id"] as? String }
 
         assertThat(calledIds).isNotEmpty
+        assertThat(calledIds)
+            .describedAs("synthesized tool call ids must be non-empty")
+            .allSatisfy { id -> assertThat(id).isNotBlank() }
         assertThat(resultIds)
             .describedAs("every tool_call_id must match an earlier tool call id")
             .allSatisfy { resultId -> assertThat(calledIds).contains(resultId) }

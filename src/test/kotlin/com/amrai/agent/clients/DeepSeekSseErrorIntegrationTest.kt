@@ -8,6 +8,7 @@ import ai.koog.prompt.llm.LLModel
 import com.amrai.credentials.CredentialsStore.CredentialKey.DeepSeekApiKey
 import com.amrai.credentials.CredentialsStore.setCredential
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.sse.SSEClientException
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
@@ -54,5 +55,13 @@ class DeepSeekSseErrorIntegrationTest : IntegrationTest() {
         assertThat(exception!!.message)
             .contains("Provider error (HTTP 400)")
             .contains("Missing reasoning_content in assistant message")
+
+        // The captured body must be consumed by the first error read: neither the registry nor the
+        // response call attributes may retain it after the message has been extracted.
+        val sseException = generateSequence<Throwable>(exception!!) { it.cause }
+            .filterIsInstance<SSEClientException>()
+            .firstOrNull()
+        assertThat(sseException).isNotNull
+        assertThat(HttpClientProvider.recordedFailedResponseBody(sseException!!.response)).isNull()
     }
 }

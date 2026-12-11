@@ -31,6 +31,16 @@ class TokenUsageCounterPanel(
         private const val GREEN_MAX_USED = 30
         private const val ORANGE_MAX_USED = 60
         private const val AMBER_MAX_USED = 80
+
+        internal fun formatUsageLabel(
+            usedTokens: Long,
+            limitTokens: Long,
+            percentageLeft: Int,
+            numberFormat: NumberFormat
+        ): String {
+            return "${numberFormat.format(usedTokens)} / ${numberFormat.format(limitTokens)} tokens " +
+                    "($percentageLeft% left)"
+        }
     }
 
     private val scope = DisposableCoroutineScope()
@@ -102,11 +112,7 @@ class TokenUsageCounterPanel(
     }
 
     private fun updateColorAndText(usedPromptTokens: Long, model: LLModel?) {
-        val effectiveCapacity = (
-            lastReportedSizeTokens
-                ?: model?.let { computeBudget(it).inputBudget }
-                ?: return
-            ).coerceAtLeast(1L)
+        val effectiveCapacity = resolveCapacity(model) ?: return
         val percentageUsed =
             ((usedPromptTokens.coerceAtLeast(0).toDouble() / effectiveCapacity.toDouble()) * 100.0)
                 .coerceIn(0.0, 100.0)
@@ -119,28 +125,37 @@ class TokenUsageCounterPanel(
             else -> JBColor(0xF44336, 0xEF5350)
         }
 
-        text = "${percentageLeft.toInt()}% context left"
+        text = formatUsageLabel(
+            usedPromptTokens.coerceAtLeast(0L),
+            effectiveCapacity,
+            percentageLeft.toInt(),
+            numberFormat
+        )
+    }
+
+    private fun resolveCapacity(model: LLModel?): Long? {
+        return (lastReportedSizeTokens
+            ?: model?.let { computeBudget(it).inputBudget })
+            ?.coerceAtLeast(1L)
     }
 
     private fun updateTooltipText(totalTokens: Long, model: LLModel?) {
         toolTipText = buildString {
             append("<html><body>")
             append("<b>Usage Details</b><br>")
-            append("Current usage: ${numberFormat.format(totalTokens)} tokens<br>")
-            lastReportedSizeTokens?.let {
-                append("Reported context size: ${numberFormat.format(it)} tokens<br>")
+            append("Prompt tokens: ${numberFormat.format(totalTokens)}<br>")
+            resolveCapacity(model)?.let { capacity ->
+                append("Context limit: ${numberFormat.format(capacity)} tokens<br>")
                 append(
                     "Context remaining: ${
-                        numberFormat.format((it - totalTokens).coerceAtLeast(0L))
+                        numberFormat.format((capacity - totalTokens).coerceAtLeast(0L))
                     } tokens<br>"
                 )
             }
-            if (lastReportedSizeTokens == null) {
-                model?.let {
-                    val budget = computeBudget(it)
-                    append("Max output size: ${numberFormat.format(budget.reservedOutput)} tokens<br>")
-                    append("Max context size: ${numberFormat.format(budget.contextLength)} tokens<br>")
-                }
+            model?.let {
+                val budget = computeBudget(it)
+                append("Max output tokens: ${numberFormat.format(budget.reservedOutput)}<br>")
+                append("Model context size: ${numberFormat.format(budget.contextLength)} tokens<br>")
             }
             if (lastReportedCostAmount != null && lastReportedCostCurrency != null) {
                 append(

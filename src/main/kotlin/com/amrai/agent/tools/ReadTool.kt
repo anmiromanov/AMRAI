@@ -10,7 +10,6 @@ import com.intellij.openapi.fileTypes.FileTypeManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.amrai.settings.ProxyAISettingsService
-import com.amrai.settings.ToolPermissionPolicy
 import com.amrai.settings.hooks.HookEventType
 import com.amrai.settings.hooks.HookManager
 import com.amrai.tokens.truncateToolResult
@@ -100,21 +99,6 @@ class ReadTool(
 
     override suspend fun doExecute(args: Args): Result {
         val settingsService = project.service<ProxyAISettingsService>()
-        val decision = settingsService.evaluateToolPermission(this, args.filePath)
-        if (decision == ToolPermissionPolicy.Decision.DENY) {
-            return Result.Error(
-                filePath = args.filePath,
-                error = "Access denied by permissions.deny for Read"
-            )
-        }
-        if (settingsService.hasAllowRulesForTool("Read")
-            && decision != ToolPermissionPolicy.Decision.ALLOW
-        ) {
-            return Result.Error(
-                filePath = args.filePath,
-                error = "Access denied by permissions.allow for Read"
-            )
-        }
 
         return try {
             val path = Paths.get(args.filePath).normalize()

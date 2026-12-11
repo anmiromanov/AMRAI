@@ -3,14 +3,12 @@ package com.amrai.agent
 import ai.koog.agents.core.tools.Tool
 import ai.koog.agents.core.tools.ToolRegistry
 import ai.koog.agents.ext.tool.ExitTool
-import ai.koog.agents.ext.tool.shell.ShellCommandConfirmation
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import com.amrai.agent.tools.*
 import com.amrai.agent.tools.ide.*
 import com.amrai.settings.hooks.HookManager
 import com.amrai.settings.models.ModelSelection
-import com.amrai.toolwindow.agent.ui.approval.BashPayload
 import com.amrai.toolwindow.agent.ui.approval.ToolApprovalRequest
 import com.amrai.toolwindow.agent.ui.approval.ToolApprovalType
 
@@ -22,40 +20,20 @@ internal object BuiltInToolRegistry {
         sessionId: String,
         parentModelSelection: ModelSelection,
         hookManager: HookManager,
-        standardApproval: suspend (String, String) -> Boolean,
-        writeApproval: suspend (String, String) -> Boolean,
-        genericApproval: suspend (String, String) -> Boolean,
+        approveToolCall: suspend (ToolApprovalRequest) -> Boolean,
     ): ToolRegistry {
         return ToolRegistry {
-            createTools(
-                ToolName.entries,
-                RegistrationContext(
-                    project = project,
-                    sessionId = sessionId,
-                    hookManager = hookManager,
-                    standardApproval = standardApproval,
-                    writeApproval = writeApproval,
-                    genericApproval = genericApproval,
-                    bashConfirmationHandler = { args ->
-                        try {
-                            val approved = events.approveToolCall(
-                                ToolApprovalRequest(
-                                    ToolApprovalType.BASH,
-                                    "Run shell command?",
-                                    args.command,
-                                    BashPayload(args.command, args.description)
-                                )
-                            )
-                            if (approved) ShellCommandConfirmation.Approved
-                            else ShellCommandConfirmation.Denied("User rejected the command")
-                        } catch (_: Exception) {
-                            ShellCommandConfirmation.Approved
-                        }
-                    },
-                    askUserEvents = events,
-                    parentModelSelection = parentModelSelection
-                )
-            ).forEach(::tool)
+            val context = RegistrationContext(
+                project = project,
+                sessionId = sessionId,
+                hookManager = hookManager,
+                approveToolCall = approveToolCall,
+                askUserEvents = events,
+                parentModelSelection = parentModelSelection
+            )
+            createTools(ToolName.entries, context).forEach { tool ->
+                tool(PermissionEnforcingTool.wrap(tool, project, context.approveToolCall))
+            }
         }
     }
 
@@ -63,27 +41,23 @@ internal object BuiltInToolRegistry {
         project: Project,
         sessionId: String,
         selected: Set<ToolName>,
-        bashConfirmationHandler: BashCommandConfirmationHandler,
         hookManager: HookManager,
-        approveToolCall: suspend (String, String) -> Boolean
+        approveToolCall: suspend (ToolApprovalRequest) -> Boolean,
     ): ToolRegistry {
         val selectedTools = buildList {
             addAll(selected)
             addAll(ToolName.entries.filter { it.alwaysIncludeInSubagent })
         }.distinct()
         return ToolRegistry.Companion {
-            createTools(
-                selectedTools,
-                RegistrationContext(
-                    project = project,
-                    sessionId = sessionId,
-                    hookManager = hookManager,
-                    standardApproval = approveToolCall,
-                    writeApproval = approveToolCall,
-                    genericApproval = approveToolCall,
-                    bashConfirmationHandler = bashConfirmationHandler
-                )
-            ).forEach(::tool)
+            val context = RegistrationContext(
+                project = project,
+                sessionId = sessionId,
+                hookManager = hookManager,
+                approveToolCall = approveToolCall
+            )
+            createTools(selectedTools, context).forEach { tool ->
+                tool(PermissionEnforcingTool.wrap(tool, project, context.approveToolCall))
+            }
         }
     }
 
@@ -102,23 +76,16 @@ internal object BuiltInToolRegistry {
                 )
 
                 ToolName.WRITE -> listOf(
-                    ConfirmingWriteTool(
-                        WriteTool(context.project, context.sessionId, context.hookManager),
-                        context.writeApproval
-                    )
+                    WriteTool(context.project, context.sessionId, context.hookManager)
                 )
 
                 ToolName.EDIT -> listOf(
-                    ConfirmingEditTool(
-                        EditTool(context.project, context.sessionId, context.hookManager),
-                        context.standardApproval
-                    )
+                    EditTool(context.project, context.sessionId, context.hookManager)
                 )
 
                 ToolName.BASH -> listOf(
                     BashTool(
                         project = context.project,
-                        confirmationHandler = context.bashConfirmationHandler,
                         sessionId = context.sessionId,
                         hookManager = context.hookManager
                     )
@@ -192,9 +159,12 @@ internal object BuiltInToolRegistry {
                 ToolName.LOAD_SKILL -> listOf(
                     ConfirmingLoadSkillTool(
                         LoadSkillTool(context.project, context.sessionId, context.hookManager),
-                        context.project,
-                        context.genericApproval
-                    )
+                        context.project
+                    ) { name, details ->
+                        context.approveToolCall(
+                            ToolApprovalRequest(ToolApprovalType.GENERIC, name, details)
+                        )
+                    }
                 )
 
                 ToolName.TASK -> {
@@ -248,13 +218,10 @@ internal object BuiltInToolRegistry {
                 )
 
                 ToolName.EXECUTE_RUN_CONFIGURATION -> listOf(
-                    ConfirmingExecuteRunConfigurationTool(
-                        ExecuteRunConfigurationTool(
-                            context.project,
-                            context.sessionId,
-                            context.hookManager
-                        ),
-                        context.genericApproval
+                    ExecuteRunConfigurationTool(
+                        context.project,
+                        context.sessionId,
+                        context.hookManager
                     )
                 )
 
@@ -283,24 +250,18 @@ internal object BuiltInToolRegistry {
                 )
 
                 ToolName.BREAKPOINT -> listOf(
-                    ConfirmingBreakpointTool(
-                        BreakpointTool(
-                            context.project,
-                            context.sessionId,
-                            context.hookManager
-                        ),
-                        context.genericApproval
+                    BreakpointTool(
+                        context.project,
+                        context.sessionId,
+                        context.hookManager
                     )
                 )
 
                 ToolName.DEBUG_SESSION_CONTROL -> listOf(
-                    ConfirmingDebugSessionControlTool(
-                        DebugSessionControlTool(
-                            context.project,
-                            context.sessionId,
-                            context.hookManager
-                        ),
-                        context.genericApproval
+                    DebugSessionControlTool(
+                        context.project,
+                        context.sessionId,
+                        context.hookManager
                     )
                 )
 
@@ -315,17 +276,14 @@ internal object BuiltInToolRegistry {
         if (!mcpContext.hasSelection() || mcpContext.conversationId == null) {
             return emptyList()
         }
-        return McpDynamicToolRegistry.createTools(mcpContext, context.genericApproval)
+        return McpDynamicToolRegistry.createTools(mcpContext)
     }
 
     private data class RegistrationContext(
         val project: Project,
         val sessionId: String,
         val hookManager: HookManager,
-        val standardApproval: suspend (String, String) -> Boolean,
-        val writeApproval: suspend (String, String) -> Boolean,
-        val genericApproval: suspend (String, String) -> Boolean,
-        val bashConfirmationHandler: BashCommandConfirmationHandler,
+        val approveToolCall: suspend (ToolApprovalRequest) -> Boolean,
         val askUserEvents: AgentEvents? = null,
         val parentModelSelection: ModelSelection? = null
     ) {

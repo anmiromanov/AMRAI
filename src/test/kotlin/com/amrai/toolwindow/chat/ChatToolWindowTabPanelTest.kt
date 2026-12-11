@@ -25,6 +25,7 @@ import testsupport.json.JSONUtil.jsonArray
 import testsupport.json.JSONUtil.jsonMap
 import testsupport.json.JSONUtil.jsonMapResponse
 import java.io.File
+import java.nio.file.Paths
 import java.util.*
 
 class ChatToolWindowTabPanelTest : IntegrationTest() {
@@ -101,8 +102,9 @@ class ChatToolWindowTabPanelTest : IntegrationTest() {
     }
 
     fun testSendingMessageWithImageStillBuildsPromptAndResponse() {
-        val testImagePath =
-            Objects.requireNonNull(javaClass.getResource("/images/test-image.png")).path
+        val testImagePath = Paths.get(
+            Objects.requireNonNull(javaClass.getResource("/images/test-image.png")).toURI()
+        ).toString()
         project.putUserData(CodeGPTKeys.IMAGE_ATTACHMENT_FILE_PATH, testImagePath)
 
         val message = Message("What is in this image?")

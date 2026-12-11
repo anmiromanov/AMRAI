@@ -7,7 +7,6 @@ import com.intellij.openapi.project.Project
 import com.amrai.diagnostics.DiagnosticsFilter
 import com.amrai.diagnostics.ProjectDiagnosticsService
 import com.amrai.settings.ProxyAISettingsService
-import com.amrai.settings.ToolPermissionPolicy
 import com.amrai.settings.hooks.HookManager
 import com.amrai.tokens.truncateToolResult
 import kotlinx.serialization.SerialName
@@ -65,23 +64,6 @@ class DiagnosticsTool(
 
     override suspend fun doExecute(args: Args): Result {
         val settingsService = project.service<ProxyAISettingsService>()
-        val decision = settingsService.evaluateToolPermission(this, args.filePath)
-        if (decision == ToolPermissionPolicy.Decision.DENY) {
-            return Result(
-                filePath = args.filePath,
-                filter = args.filter,
-                error = "Access denied by permissions.deny for Diagnostics"
-            )
-        }
-        if (settingsService.hasAllowRulesForTool("Diagnostics")
-            && decision != ToolPermissionPolicy.Decision.ALLOW
-        ) {
-            return Result(
-                filePath = args.filePath,
-                filter = args.filter,
-                error = "Access denied by permissions.allow for Diagnostics"
-            )
-        }
         if (settingsService.isPathIgnored(args.filePath)) {
             return Result(
                 filePath = args.filePath,

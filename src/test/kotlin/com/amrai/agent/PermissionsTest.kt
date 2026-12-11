@@ -1,95 +1,169 @@
 package com.amrai.agent
 
-import ai.koog.agents.ext.tool.shell.ShellCommandConfirmation
+import ai.koog.agents.core.tools.Tool
 import com.amrai.agent.tools.BashTool
+import com.amrai.agent.tools.EditTool
+import com.amrai.agent.tools.PermissionEnforcingTool
 import com.amrai.agent.tools.ReadTool
+import com.amrai.agent.tools.ToolPermissionDeniedException
+import com.amrai.agent.tools.WriteTool
 import com.amrai.settings.hooks.HookManager
+import com.amrai.toolwindow.agent.ui.approval.ToolApprovalRequest
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import testsupport.IntegrationTest
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.attribute.FileTime
+import java.util.concurrent.atomic.AtomicInteger
 
 class PermissionsTest : IntegrationTest() {
 
-    fun testReadDeniedByDenyRuleMatchingFileName() {
+    fun testReadAskRejectsWithoutReading() {
         val file = File(project.basePath, "blocked-read.txt").apply { writeText("secret") }
-        writeSettings(
-            denyEntries = listOf("Read(blocked-read.txt)")
-        )
+        writeSettings(askEntries = listOf("Read(blocked-read.txt)"))
+        val approvals = AtomicInteger()
 
-        val result = runBlocking {
-            seedToolContext()
-            ReadTool(project, "test-session-id", HookManager(project))
-                .execute(ReadTool.Args(file.absolutePath))
+        val tool = enforce(ReadTool(project, "test-session-id", HookManager(project))) {
+            approvals.incrementAndGet()
+            false
         }
 
-        assertThat(result).isInstanceOf(ReadTool.Result.Error::class.java)
-        val error = result as ReadTool.Result.Error
-        assertThat(error.error).isEqualTo("Access denied by permissions.deny for Read")
+        assertThatThrownBy {
+            runBlocking { seedToolContext(); tool.execute(ReadTool.Args(file.absolutePath)) }
+        }.isInstanceOf(ToolPermissionDeniedException::class.java)
+        assertThat(approvals.get()).isEqualTo(1)
     }
 
-    fun testReadDeniedWhenAllowRulesExistAndNoneMatch() {
-        val file = File(project.basePath, "docs/notes.txt").apply {
-            parentFile.mkdirs()
-            writeText("notes")
-        }
-        writeSettings(
-            allowEntries = listOf("Read(./src/**)")
-        )
+    fun testReadAskApproveReadsOnce() {
+        val file = File(project.basePath, "read-me.txt").apply { writeText("content") }
+        writeSettings(askEntries = listOf("Read(./read-me.txt)"))
+        val approvals = AtomicInteger()
 
+        val tool = enforce(ReadTool(project, "test-session-id", HookManager(project))) {
+            approvals.incrementAndGet()
+            true
+        }
         val result = runBlocking {
             seedToolContext()
-            ReadTool(project, "test-session-id", HookManager(project))
-                .execute(ReadTool.Args(file.absolutePath))
+            tool.execute(ReadTool.Args(file.absolutePath))
         }
 
-        assertThat(result).isInstanceOf(ReadTool.Result.Error::class.java)
-        val error = result as ReadTool.Result.Error
-        assertThat(error.error).isEqualTo("Access denied by permissions.allow for Read")
+        assertThat(result).isInstanceOf(ReadTool.Result.Success::class.java)
+        assertThat(approvals.get()).isEqualTo(1)
     }
 
-    fun testReadAllowedWhenAllowRuleMatchesPath() {
+    fun testReadDenyRuleBlocksWithoutApproval() {
+        val file = File(project.basePath, "denied-read.txt").apply { writeText("secret") }
+        writeSettings(denyEntries = listOf("Read(denied-read.txt)"))
+        val approvals = AtomicInteger()
+
+        val tool = enforce(ReadTool(project, "test-session-id", HookManager(project))) {
+            approvals.incrementAndGet()
+            true
+        }
+
+        assertThatThrownBy {
+            runBlocking { seedToolContext(); tool.execute(ReadTool.Args(file.absolutePath)) }
+        }.isInstanceOf(ToolPermissionDeniedException::class.java)
+            .hasMessageContaining("permissions.deny")
+        assertThat(approvals.get()).isZero()
+    }
+
+    fun testReadAllowRuleSkipsApproval() {
         val file = File(project.basePath, "src/main/kotlin/allowed.txt").apply {
             parentFile.mkdirs()
             writeText("ok")
         }
-        writeSettings(
-            allowEntries = listOf("Read(./src/**)")
-        )
+        writeSettings(allowEntries = listOf("Read(./src/**)"))
+        val approvals = AtomicInteger()
 
+        val tool = enforce(ReadTool(project, "test-session-id", HookManager(project))) {
+            approvals.incrementAndGet()
+            false
+        }
         val result = runBlocking {
             seedToolContext()
-            ReadTool(project, "test-session-id", HookManager(project))
-                .execute(ReadTool.Args(file.absolutePath))
+            tool.execute(ReadTool.Args(file.absolutePath))
         }
 
         assertThat(result).isInstanceOf(ReadTool.Result.Success::class.java)
+        assertThat(approvals.get()).isZero()
     }
 
-    fun testBashDeniedByDenyRule() {
-        writeSettings(
-            denyEntries = listOf("Bash(git push *)")
-        )
+    fun testWriteAllowRuleSkipsApproval() {
+        val file = File(project.basePath, "allowed-write.txt")
+        writeSettings(allowEntries = listOf("Write"))
+        val approvals = AtomicInteger()
 
-        val tool = createBashTool("test-session-id") { ShellCommandConfirmation.Approved }
+        val tool = enforce(WriteTool(project, "test-session-id", HookManager(project))) {
+            approvals.incrementAndGet()
+            false
+        }
         val result = runBlocking {
             seedToolContext()
-            tool.execute(BashTool.Args(command = "git push origin main", description = "push"))
+            tool.execute(WriteTool.Args(file.absolutePath, "written"))
         }
 
-        assertThat(result.exitCode).isNull()
-        assertThat(result.output).isEqualTo("Access denied by permissions.deny for Bash")
+        assertThat(result).isInstanceOf(WriteTool.Result.Success::class.java)
+        assertThat(file.readText()).isEqualTo("written")
+        assertThat(approvals.get()).isZero()
     }
 
-    fun testBashAllowRuleBypassesConfirmationHandler() {
-        writeSettings(
-            allowEntries = listOf("Bash(echo *)")
-        )
+    fun testWriteAskShowsSingleApproval() {
+        val file = File(project.basePath, "asked-write.txt")
+        writeSettings(askEntries = listOf("Write"))
+        val approvals = AtomicInteger()
 
-        val tool = createBashTool("test-session-id") {
-            ShellCommandConfirmation.Denied("should not be called when allow matches")
+        val tool = enforce(WriteTool(project, "test-session-id", HookManager(project))) {
+            approvals.incrementAndGet()
+            true
+        }
+        val result = runBlocking {
+            seedToolContext()
+            tool.execute(WriteTool.Args(file.absolutePath, "written"))
+        }
+
+        assertThat(result).isInstanceOf(WriteTool.Result.Success::class.java)
+        assertThat(approvals.get()).isEqualTo(1)
+    }
+
+    fun testEditAskShowsSingleApproval() {
+        val file = File(project.basePath, "edit-me.txt").apply { writeText("old text") }
+        writeSettings(askEntries = listOf("Edit"))
+        val approvals = AtomicInteger()
+
+        val tool = enforce(EditTool(project, "test-session-id", HookManager(project))) {
+            approvals.incrementAndGet()
+            true
+        }
+        val result = runBlocking {
+            seedToolContext()
+            tool.execute(
+                EditTool.Args(
+                    filePath = file.absolutePath,
+                    oldString = "old text",
+                    newString = "new text",
+                    shortDescription = "replace text"
+                )
+            )
+        }
+
+        assertThat(result).isInstanceOf(EditTool.Result.Success::class.java)
+        assertThat((result as EditTool.Result.Success).replacementsMade).isEqualTo(1)
+        assertThat(approvals.get()).isEqualTo(1)
+    }
+
+    fun testBashAllowRuleSkipsApproval() {
+        writeSettings(allowEntries = listOf("Bash(echo *)"))
+        val approvals = AtomicInteger()
+
+        val tool = enforce(
+            BashTool(project, "test-session-id", HookManager(project))
+        ) {
+            approvals.incrementAndGet()
+            false
         }
         val result = runBlocking {
             seedToolContext()
@@ -98,35 +172,58 @@ class PermissionsTest : IntegrationTest() {
 
         assertThat(result.exitCode).isEqualTo(0)
         assertThat(result.output.trim()).isEqualTo("OK")
+        assertThat(approvals.get()).isZero()
     }
 
-    fun testBashFallsBackToConfirmationWhenNoAllowMatch() {
+    fun testBashAskWhenNoRuleMatches() {
+        writeSettings()
+        val approvals = AtomicInteger()
+
+        val tool = enforce(
+            BashTool(project, "test-session-id", HookManager(project))
+        ) {
+            approvals.incrementAndGet()
+            false
+        }
+
+        assertThatThrownBy {
+            runBlocking {
+                seedToolContext()
+                tool.execute(BashTool.Args(command = "rm -rf tmp-dir", description = "remove"))
+            }
+        }.isInstanceOf(ToolPermissionDeniedException::class.java)
+        assertThat(approvals.get()).isEqualTo(1)
+    }
+
+    fun testDenyTakesPriorityOverAllow() {
         writeSettings(
-            allowEntries = listOf("Bash(echo *)")
+            allowEntries = listOf("Bash(git *)"),
+            denyEntries = listOf("Bash(git push *)")
         )
+        val approvals = AtomicInteger()
 
-        val tool = createBashTool("test-session-id") {
-            ShellCommandConfirmation.Denied("explicit deny")
-        }
-        val result = runBlocking {
-            seedToolContext()
-            tool.execute(BashTool.Args(command = "git status", description = "status"))
+        val tool = enforce(
+            BashTool(project, "test-session-id", HookManager(project))
+        ) {
+            approvals.incrementAndGet()
+            true
         }
 
-        assertThat(result.exitCode).isNull()
-        assertThat(result.output).contains("explicit deny")
+        assertThatThrownBy {
+            runBlocking {
+                seedToolContext()
+                tool.execute(BashTool.Args(command = "git push origin main", description = "push"))
+            }
+        }.isInstanceOf(ToolPermissionDeniedException::class.java)
+        assertThat(approvals.get()).isZero()
     }
 
-    private fun createBashTool(
-        sessionId: String,
-        confirmation: suspend (BashTool.Args) -> ShellCommandConfirmation
-    ): BashTool {
-        return BashTool(
-            project = project,
-            confirmationHandler = confirmation,
-            sessionId = sessionId,
-            hookManager = HookManager(project)
-        )
+    private fun <A : Any, R : Any> enforce(
+        tool: Tool<A, R>,
+        approve: suspend (ToolApprovalRequest) -> Boolean
+    ): Tool<A, R> {
+        @Suppress("UNCHECKED_CAST")
+        return PermissionEnforcingTool.wrap(tool, project, approve) as Tool<A, R>
     }
 
     private fun writeSettings(

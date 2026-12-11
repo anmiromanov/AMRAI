@@ -1,9 +1,11 @@
 package com.amrai.toolwindow.chat;
 
 import com.intellij.ide.BrowserUtil;
+import com.intellij.icons.AllIcons;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.actionSystem.ActionManager;
 import com.intellij.openapi.actionSystem.ActionToolbar;
+import com.intellij.openapi.actionSystem.ActionUpdateThread;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.DefaultCompactActionGroup;
 import com.intellij.openapi.actionSystem.Presentation;
@@ -17,7 +19,9 @@ import com.intellij.ui.components.ActionLink;
 import com.intellij.util.ui.JBUI;
 import com.intellij.util.ui.JBUI.CurrentTheme.Link;
 import com.intellij.util.ui.components.BorderLayoutPanel;
+import com.amrai.CodeGPTBundle;
 import com.amrai.CodeGPTKeys;
+import com.amrai.Icons;
 import com.amrai.actions.toolwindow.ClearChatWindowAction;
 import com.amrai.actions.toolwindow.CreateNewConversationAction;
 import com.amrai.actions.toolwindow.OpenInEditorAction;
@@ -25,6 +29,7 @@ import com.amrai.completions.ConversationType;
 import com.amrai.conversations.ConversationService;
 import com.amrai.conversations.message.Message;
 import com.amrai.psistructure.models.ClassStructure;
+import com.amrai.settings.configuration.ConfigurationStateListener;
 import com.amrai.settings.models.ModelSettings;
 import com.amrai.settings.prompts.PersonaPromptDetailsState;
 import com.amrai.settings.prompts.PromptsConfigurable;
@@ -39,6 +44,7 @@ import com.amrai.toolwindow.chat.ui.textarea.AttachImageNotifier;
 import java.awt.CardLayout;
 import java.nio.file.Path;
 import java.util.Set;
+import javax.swing.Icon;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import org.jetbrains.annotations.NotNull;
@@ -85,6 +91,8 @@ public class ChatToolWindowPanel extends SimpleToolWindowPanel {
 
   private void initializeEventListeners(Project project) {
     var messageBusConnection = project.getMessageBus().connect();
+    messageBusConnection.subscribe(ConfigurationStateListener.Companion.getTOPIC(),
+        (ConfigurationStateListener) state -> tabbedPane.refreshChatFontSize());
     messageBusConnection.subscribe(AttachImageNotifier.IMAGE_ATTACHMENT_FILE_PATH_TOPIC,
         (AttachImageNotifier) filePath -> imageFileAttachmentNotification.show(
             Path.of(filePath).getFileName().toString(),
@@ -199,12 +207,90 @@ public class ChatToolWindowPanel extends SimpleToolWindowPanel {
     actionGroup.addSeparator();
     actionGroup.add(new OpenInEditorAction());
     actionGroup.addSeparator();
+    actionGroup.add(new AcceptAllChangesAction(tabbedPane));
+    actionGroup.add(new AdjustChatFontSizeAction(
+        CodeGPTBundle.get("toolwindow.chat.toolbar.decreaseFontSize"),
+        CodeGPTBundle.get("toolwindow.chat.toolbar.decreaseFontSize.description"),
+        AllIcons.General.Remove,
+        -1,
+        tabbedPane));
+    actionGroup.add(new AdjustChatFontSizeAction(
+        CodeGPTBundle.get("toolwindow.chat.toolbar.increaseFontSize"),
+        CodeGPTBundle.get("toolwindow.chat.toolbar.increaseFontSize.description"),
+        AllIcons.General.Add,
+        1,
+        tabbedPane));
+    actionGroup.addSeparator();
     actionGroup.add(new SelectedPersonaActionLink(project));
 
     var toolbar = ActionManager.getInstance()
         .createActionToolbar("NAVIGATION_BAR_TOOLBAR", actionGroup, true);
     toolbar.setTargetComponent(this);
     return toolbar;
+  }
+
+  private static class AcceptAllChangesAction extends DumbAwareAction {
+
+    private final ChatToolWindowTabbedPane tabbedPane;
+
+    AcceptAllChangesAction(ChatToolWindowTabbedPane tabbedPane) {
+      super(
+          CodeGPTBundle.get("toolwindow.chat.toolbar.acceptAllChanges"),
+          CodeGPTBundle.get("toolwindow.chat.toolbar.acceptAllChanges.description"),
+          Icons.GreenCheckmark);
+      this.tabbedPane = tabbedPane;
+    }
+
+    @Override
+    public @NotNull ActionUpdateThread getActionUpdateThread() {
+      return ActionUpdateThread.EDT;
+    }
+
+    @Override
+    public void actionPerformed(@NotNull AnActionEvent e) {
+      tabbedPane.tryFindActiveTabPanel().ifPresent(ChatToolWindowTabPanel::applyAllChanges);
+    }
+
+    @Override
+    public void update(@NotNull AnActionEvent e) {
+      var hasPendingChanges = tabbedPane.tryFindActiveTabPanel()
+          .map(ChatToolWindowTabPanel::hasPendingChanges)
+          .orElse(false);
+      e.getPresentation().setEnabled(hasPendingChanges);
+    }
+  }
+
+  private static class AdjustChatFontSizeAction extends DumbAwareAction {
+
+    private final int delta;
+    private final ChatToolWindowTabbedPane tabbedPane;
+
+    AdjustChatFontSizeAction(
+        String text,
+        String description,
+        Icon icon,
+        int delta,
+        ChatToolWindowTabbedPane tabbedPane) {
+      super(text, description, icon);
+      this.delta = delta;
+      this.tabbedPane = tabbedPane;
+    }
+
+    @Override
+    public @NotNull ActionUpdateThread getActionUpdateThread() {
+      return ActionUpdateThread.EDT;
+    }
+
+    @Override
+    public void actionPerformed(@NotNull AnActionEvent e) {
+      ChatFontSize.adjust(delta);
+      tabbedPane.refreshChatFontSize();
+    }
+
+    @Override
+    public void update(@NotNull AnActionEvent e) {
+      e.getPresentation().setEnabled(ChatFontSize.canAdjust(delta));
+    }
   }
 
   private static class SelectedPersonaActionLink extends DumbAwareAction implements

@@ -35,7 +35,6 @@ import com.amrai.settings.service.FeatureType
 import com.amrai.settings.service.ServiceType
 import com.amrai.settings.service.custom.CustomServicesSettings
 import com.amrai.toolwindow.agent.ui.approval.ToolApprovalRequest
-import com.amrai.toolwindow.agent.ui.approval.ToolApprovalType
 import com.amrai.util.ReasoningFrameTextAdapter
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CancellationException
@@ -348,42 +347,8 @@ object ProxyAIAgent {
         sessionId = sessionId,
         parentModelSelection = parentModelSelection,
         hookManager = hookManager,
-        standardApproval = approvalHandler(events),
-        writeApproval = writeApprovalHandler(events),
-        genericApproval = genericApprovalHandler(events)
+        approveToolCall = { request -> safeApprove(events, request, fallback = false) }
     )
-
-    private fun approvalHandler(events: AgentEvents): suspend (String, String) -> Boolean =
-        approvalHandler(events, ToolSpecs::approvalTypeFor)
-
-    private fun writeApprovalHandler(events: AgentEvents): suspend (String, String) -> Boolean =
-        approvalHandler(events) { name ->
-            if (name.equals("Write", ignoreCase = true)) {
-                ToolApprovalType.WRITE
-            } else {
-                ToolApprovalType.GENERIC
-            }
-        }
-
-    private fun genericApprovalHandler(events: AgentEvents): suspend (String, String) -> Boolean =
-        approvalHandler(events) { ToolApprovalType.GENERIC }
-
-    private fun approvalHandler(
-        events: AgentEvents,
-        approvalType: (String) -> ToolApprovalType
-    ): suspend (String, String) -> Boolean {
-        return { name, details ->
-            safeApprove(
-                events = events,
-                request = ToolApprovalRequest(
-                    approvalType(name),
-                    "Allow $name?",
-                    details
-                ),
-                fallback = false
-            )
-        }
-    }
 
     private suspend fun safeApprove(
         events: AgentEvents,

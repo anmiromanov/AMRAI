@@ -21,6 +21,27 @@ class PromptTextFieldEventDispatcher(
     private val onSubmit: (KeyEvent) -> Unit
 ) : IdeEventQueue.NonLockedEventDispatcher {
 
+    companion object {
+        internal fun isSelectAllShortcut(
+            keyCode: Int,
+            controlDown: Boolean,
+            metaDown: Boolean,
+            altDown: Boolean,
+            altGraphDown: Boolean
+        ): Boolean {
+            return keyCode == KeyEvent.VK_A &&
+                    (controlDown || metaDown) &&
+                    !altDown &&
+                    !altGraphDown
+        }
+
+        internal fun hasCommandModifier(event: KeyEvent): Boolean {
+            return (event.isControlDown || event.isMetaDown) &&
+                    !event.isAltDown &&
+                    !event.isAltGraphDown
+        }
+    }
+
     override fun dispatch(e: AWTEvent): Boolean {
         if ((e is KeyEvent || e is MouseEvent) && findParent() is PromptTextField) {
             if (e is KeyEvent) {
@@ -33,9 +54,21 @@ class PromptTextFieldEventDispatcher(
                         }
 
                         KeyEvent.VK_DELETE -> handleDelete(e)
-                        KeyEvent.VK_A -> if (e.isControlDown || e.isMetaDown) handleSelectAll(e)
+                        KeyEvent.VK_A -> {
+                            if (isSelectAllShortcut(
+                                    e.keyCode,
+                                    e.isControlDown,
+                                    e.isMetaDown,
+                                    e.isAltDown,
+                                    e.isAltGraphDown
+                                )
+                            ) {
+                                handleSelectAll(e)
+                            }
+                        }
+
                         KeyEvent.VK_V -> {
-                            if (e.isControlDown || e.isMetaDown) {
+                            if (hasCommandModifier(e)) {
                                 if (handlePaste(e)) {
                                     return true
                                 }
@@ -187,7 +220,7 @@ class PromptTextFieldEventDispatcher(
                     }
                     e.consume()
                     return true
-                } else if (e.isControlDown || e.isMetaDown) {
+                } else if (hasCommandModifier(e)) {
                     runUndoTransparentWriteAction {
                         val document = editor.document
                         val caretModel = editor.caretModel

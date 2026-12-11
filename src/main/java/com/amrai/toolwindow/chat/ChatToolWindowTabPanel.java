@@ -202,6 +202,20 @@ public class ChatToolWindowTabPanel implements Disposable {
     userInputPanel.requestFocus();
   }
 
+  public void refreshChatFontSize() {
+    toolWindowScrollablePanel.refreshChatFontSize();
+    rootPanel.revalidate();
+    rootPanel.repaint();
+  }
+
+  public int applyAllChanges() {
+    return toolWindowScrollablePanel.applyAllChanges();
+  }
+
+  public boolean hasPendingChanges() {
+    return toolWindowScrollablePanel.hasPendingChanges();
+  }
+
   public void displayLandingView() {
     toolWindowScrollablePanel.displayLandingView(getLandingView());
     totalTokensPanel.updateConversationTokens(conversation);

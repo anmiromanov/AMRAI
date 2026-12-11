@@ -13,10 +13,7 @@ import java.util.*
 import com.amrai.mcp.McpTool as SessionMcpTool
 
 object McpDynamicToolRegistry {
-    fun createTools(
-        context: AgentMcpContext,
-        approve: suspend (name: String, details: String) -> Boolean
-    ): List<Tool<*, *>> {
+    fun createTools(context: AgentMcpContext): List<Tool<*, *>> {
         val conversationId = context.conversationId ?: return emptyList()
         if (!context.hasSelection()) return emptyList()
 
@@ -48,8 +45,7 @@ object McpDynamicToolRegistry {
                 serverId = attachment.serverId,
                 serverName = attachment.serverName,
                 sourceTool = tool,
-                exposedName = exposedName,
-                approve = approve
+                exposedName = exposedName
             )
         }
     }
@@ -65,20 +61,13 @@ private class SessionBoundMcpTool(
     private val serverId: String,
     private val serverName: String,
     private val sourceTool: SessionMcpTool,
-    private val exposedName: String,
-    private val approve: suspend (name: String, details: String) -> Boolean
+    private val exposedName: String
 ) : Tool<JsonObject, McpTool.Result>(
     argsType = typeToken<JsonObject>(),
     resultType = typeToken<McpTool.Result>(),
     descriptor = buildDescriptor(exposedName, sourceTool, serverName)
 ), McpAgentToolMarker {
     override suspend fun execute(args: JsonObject): McpTool.Result {
-        val details = buildMcpApprovalDetails(serverId, serverName, sourceTool.name, args)
-        val approved = runCatching { approve(exposedName, details) }.getOrDefault(false)
-        if (!approved) {
-            return errorResult("User rejected MCP tool execution")
-        }
-
         val sessionManager = service<McpSessionManager>()
         val clientKey = "$conversationId:$serverId"
         val existingClient = runCatching {

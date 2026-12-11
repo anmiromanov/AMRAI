@@ -35,6 +35,6 @@ class ToolRegistrationTest {
     }
 
     private companion object {
-        val ignoredToolFiles = setOf("Base")
+        val ignoredToolFiles = setOf("Base", "PermissionEnforcing")
     }
 }

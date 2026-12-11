@@ -8,6 +8,8 @@ import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.ui.JBUI
 import com.amrai.CodeGPTBundle
 import java.awt.Toolkit
+import javax.swing.JSpinner
+import javax.swing.SpinnerNumberModel
 
 class ChatCompletionConfigurationForm {
 
@@ -41,6 +43,17 @@ class ChatCompletionConfigurationForm {
         service<ConfigurationSettings>().state.chatCompletionSettings.clickableLinksEnabled
     )
 
+    private val chatFontSizeField = JSpinner(
+        SpinnerNumberModel(
+            ChatFontSizeSettings.normalizeOffset(
+                service<ConfigurationSettings>().state.chatCompletionSettings.chatFontSizeOffset
+            ),
+            ChatFontSizeSettings.MIN_OFFSET,
+            ChatFontSizeSettings.MAX_OFFSET,
+            1
+        )
+    )
+
     private val sendWithAltEnterCheckBox = JBCheckBox(
         Toolkit.getProperty("AWT.alt", "Alt"),
         service<ConfigurationSettings>().state.chatCompletionSettings.sendWithAltEnter
@@ -65,6 +78,13 @@ class ChatCompletionConfigurationForm {
             row {
                 cell(clickableLinksCheckBox)
                     .comment(CodeGPTBundle.get("configurationConfigurable.section.chatCompletion.clickableLinks.description"))
+            }
+            row {
+                label(
+                    CodeGPTBundle.get("configurationConfigurable.section.chatCompletion.chatFontSize.title"),
+                )
+                cell(chatFontSizeField)
+                    .comment(CodeGPTBundle.get("configurationConfigurable.section.chatCompletion.chatFontSize.description"))
             }
             row {
                 cell(editorContextTagCheckBox)
@@ -113,6 +133,8 @@ class ChatCompletionConfigurationForm {
         psiStructureCheckBox.isSelected = prevState.psiStructureEnabled
         psiStructureAnalyzeDepthField.number = prevState.psiStructureAnalyzeDepth
         clickableLinksCheckBox.isSelected = prevState.clickableLinksEnabled
+        chatFontSizeField.value =
+            ChatFontSizeSettings.normalizeOffset(prevState.chatFontSizeOffset)
         sendWithAltEnterCheckBox.isSelected = prevState.sendWithAltEnter
         sendWithCtrlEnterCheckBox.isSelected = prevState.sendWithCtrlEnter
         sendWithShiftEnterCheckBox.isSelected = prevState.sendWithShiftEnter
@@ -127,6 +149,8 @@ class ChatCompletionConfigurationForm {
             this.psiStructureEnabled = psiStructureCheckBox.isSelected
             this.psiStructureAnalyzeDepth = psiStructureAnalyzeDepthField.number
             this.clickableLinksEnabled = clickableLinksCheckBox.isSelected
+            this.chatFontSizeOffset =
+                ChatFontSizeSettings.normalizeOffset(chatFontSizeField.value as Int)
             this.sendWithAltEnter = sendWithAltEnterCheckBox.isSelected
             this.sendWithCtrlEnter = sendWithCtrlEnterCheckBox.isSelected
             this.sendWithShiftEnter = sendWithShiftEnterCheckBox.isSelected

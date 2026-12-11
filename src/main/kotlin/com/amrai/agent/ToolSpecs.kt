@@ -6,6 +6,7 @@ import ai.koog.serialization.TypeToken
 import ai.koog.serialization.typeToken
 import com.amrai.agent.tools.*
 import com.amrai.agent.tools.ide.*
+import com.amrai.settings.ToolPermissionPolicy
 import com.amrai.toolwindow.agent.ui.approval.ToolApprovalType
 
 enum class ToolName(
@@ -210,6 +211,13 @@ enum class ToolName(
         }
 
         fun fromString(value: String): ToolName? = byNormalizedName[normalize(value)]
+
+        fun defaultDecisionFor(toolName: String, isMcp: Boolean): ToolPermissionPolicy.Decision {
+            if (isMcp || fromString(toolName)?.isWrite == true) {
+                return ToolPermissionPolicy.Decision.ASK
+            }
+            return ToolPermissionPolicy.Decision.ALLOW
+        }
 
         fun parse(values: Collection<String>): Set<ToolName> {
             return values.mapNotNull(::fromString).filterTo(linkedSetOf()) { it.subagentSelectable }

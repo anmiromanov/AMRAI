@@ -54,6 +54,15 @@ object EditorContextSettings {
         value.coerceIn(MIN_AUTO_FILE_LIMIT, MAX_AUTO_FILE_LIMIT)
 }
 
+object ChatFontSizeSettings {
+    const val DEFAULT_OFFSET = 0
+    const val MIN_OFFSET = -4
+    const val MAX_OFFSET = 8
+    const val MIN_FONT_SIZE = 8
+
+    fun normalizeOffset(value: Int): Int = value.coerceIn(MIN_OFFSET, MAX_OFFSET)
+}
+
 class ConfigurationSettingsState : BaseState() {
     var debugModeEnabled by property(false)
     var commitMessagePrompt by string(CoreActionsState.DEFAULT_GENERATE_COMMIT_MESSAGE_PROMPT)
@@ -87,6 +96,7 @@ class ConfigurationSettingsState : BaseState() {
 
 class ChatCompletionSettingsState : BaseState() {
     var chatEditModeByDefault by property(false)
+    var chatFontSizeOffset by property(ChatFontSizeSettings.DEFAULT_OFFSET)
     var editorContextTagEnabled by property(true)
     var editorContextTagFileLimit by property(EditorContextSettings.DEFAULT_AUTO_FILE_LIMIT)
     var psiStructureEnabled by property(true)

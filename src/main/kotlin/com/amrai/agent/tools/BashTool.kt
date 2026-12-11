@@ -1,7 +1,6 @@
 package com.amrai.agent.tools
 
 import ai.koog.agents.core.tools.annotations.LLMDescription
-import ai.koog.agents.ext.tool.shell.ShellCommandConfirmation
 import ai.koog.serialization.JSONSerializer
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
@@ -31,13 +30,8 @@ import java.util.*
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
 
-fun interface BashCommandConfirmationHandler {
-    suspend fun requestConfirmation(args: BashTool.Args): ShellCommandConfirmation
-}
-
 class BashTool(
     private val project: Project,
-    private val confirmationHandler: BashCommandConfirmationHandler,
     private val sessionId: String,
     private val hookManager: HookManager
 ) : BaseTool<BashTool.Args, BashTool.Result>(
@@ -224,24 +218,9 @@ class BashTool(
         val bashId: String? = null
     )
 
-    private fun isWhiteListed(args: Args): Boolean {
-        return project.service<ProxyAISettingsService>()
-            .isToolInvocationWhitelisted(this, args.command)
-    }
-
     override suspend fun doExecute(args: Args): Result {
         val workingDirectory = args.workingDirectory ?: super.workingDirectory
         val toolId = ToolRunContext.getToolId(sessionId)
-        if (project.service<ProxyAISettingsService>()
-                .isToolInvocationDenied(this, args.command)
-        ) {
-            return Result(
-                args.command,
-                null,
-                "Access denied by permissions.deny for Bash",
-                null
-            )
-        }
         if (shouldBlockByIgnore(args.command)) {
             return Result(
                 args.command,
@@ -273,70 +252,53 @@ class BashTool(
 
         val resolvedToolId = toolId ?: throw IllegalArgumentException("Tool ID is missing")
 
-        val confirmation = when {
-            isWhiteListed(args) -> ShellCommandConfirmation.Approved
-            else -> confirmationHandler.requestConfirmation(args)
-        }
-        return when (confirmation) {
-            is ShellCommandConfirmation.Approved -> {
-                try {
-                    if (args.runInBackground == true) {
-                        val bashId = executeBackground(workingDirectory, args.command)
-                        Result(
-                            args.command,
-                            null,
-                            "Background process started with ID: $bashId",
-                            bashId
-                        )
-                    } else {
-                        val result =
-                            runForegroundWithStreaming(resolvedToolId, args, workingDirectory)
-
-                        val postPayload = mapOf(
-                            "command" to args.command,
-                            "output" to result.output,
-                            "exit_code" to (result.exitCode ?: "null")
-                        )
-                        hookManager.executeHooksForEvent(
-                            HookEventType.AFTER_BASH_EXECUTION,
-                            postPayload,
-                            name,
-                            sessionId
-                        )
-
-                        result
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    val errorPayload = mapOf(
-                        "command" to args.command,
-                        "error" to (e.message ?: "Unknown error"),
-                        "exit_code" to "null"
-                    )
-                    hookManager.executeHooksForEvent(
-                        HookEventType.AFTER_BASH_EXECUTION,
-                        errorPayload,
-                        name,
-                        sessionId
-                    )
-                    Result(
-                        args.command,
-                        null,
-                        "Failed to execute command: ${e.message}",
-                        null
-                    )
-                }
-            }
-
-            is ShellCommandConfirmation.Denied -> {
+        return try {
+            if (args.runInBackground == true) {
+                val bashId = executeBackground(workingDirectory, args.command)
                 Result(
                     args.command,
                     null,
-                    "Command execution denied with user response: ${confirmation.userResponse}",
-                    null
+                    "Background process started with ID: $bashId",
+                    bashId
                 )
+            } else {
+                val result =
+                    runForegroundWithStreaming(resolvedToolId, args, workingDirectory)
+
+                val postPayload = mapOf(
+                    "command" to args.command,
+                    "output" to result.output,
+                    "exit_code" to (result.exitCode ?: "null")
+                )
+                hookManager.executeHooksForEvent(
+                    HookEventType.AFTER_BASH_EXECUTION,
+                    postPayload,
+                    name,
+                    sessionId
+                )
+
+                result
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val errorPayload = mapOf(
+                "command" to args.command,
+                "error" to (e.message ?: "Unknown error"),
+                "exit_code" to "null"
+            )
+            hookManager.executeHooksForEvent(
+                HookEventType.AFTER_BASH_EXECUTION,
+                errorPayload,
+                name,
+                sessionId
+            )
+            Result(
+                args.command,
+                null,
+                "Failed to execute command: ${e.message}",
+                null
+            )
         }
     }
 

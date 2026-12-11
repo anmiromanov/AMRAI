@@ -15,7 +15,6 @@ import ai.koog.agents.core.feature.handler.tool.ToolCallCompletedContext
 import ai.koog.agents.core.feature.handler.tool.ToolCallStartingContext
 import ai.koog.agents.core.tools.ToolDescriptor
 import ai.koog.agents.core.tools.ToolRegistry
-import ai.koog.agents.ext.tool.shell.ShellCommandConfirmation
 import ai.koog.agents.features.eventHandler.feature.handleEvents
 import ai.koog.agents.features.tokenizer.feature.MessageTokenizer
 import ai.koog.agents.features.tokenizer.feature.tokenizer
@@ -40,7 +39,6 @@ import com.amrai.EncodingManager
 import com.amrai.agent.clients.CustomOpenAILLMClient
 import com.amrai.agent.clients.RetryingPromptExecutor
 import com.amrai.agent.credits.extractCreditsSnapshot
-import com.amrai.agent.tools.BashCommandConfirmationHandler
 import com.amrai.settings.configuration.AgentConfigurationDefaults
 import com.amrai.settings.configuration.ConfigurationSettings
 import com.amrai.settings.configuration.ReasoningEffortDefaults
@@ -55,6 +53,7 @@ import com.amrai.settings.service.ServiceType
 import com.amrai.settings.skills.SkillDiscoveryService
 import com.amrai.settings.skills.SkillPromptFormatter
 import com.amrai.toolwindow.agent.AgentCreditsEvent
+import com.amrai.toolwindow.agent.ui.approval.ToolApprovalRequest
 import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration.Companion.seconds
@@ -76,7 +75,7 @@ object AgentFactory {
         modelSelection: ModelSelection? = null,
         project: Project,
         sessionId: String,
-        approveToolCall: (suspend (name: String, details: String) -> Boolean)? = null,
+        approveToolCall: (suspend (ToolApprovalRequest) -> Boolean)? = null,
         onAgentToolCallStarting: ((eventContext: ToolCallStartingContext) -> Unit)? = null,
         onAgentToolCallCompleted: ((eventContext: ToolCallCompletedContext) -> Unit)? = null,
         extraBehavior: String? = null,
@@ -132,7 +131,7 @@ object AgentFactory {
         title: String,
         behavior: String,
         toolNames: Set<String>,
-        approveToolCall: (suspend (name: String, details: String) -> Boolean)? = null,
+        approveToolCall: (suspend (ToolApprovalRequest) -> Boolean)? = null,
         onAgentToolCallStarting: ((eventContext: ToolCallStartingContext) -> Unit)? = null,
         onAgentToolCallCompleted: ((eventContext: ToolCallCompletedContext) -> Unit)? = null,
         onCreditsAvailable: ((AgentCreditsEvent) -> Unit)? = null,
@@ -155,7 +154,6 @@ object AgentFactory {
             sessionId,
             approveToolCall,
             selected,
-            approvalBashHandler(approveToolCall),
             hookManager
         )
 
@@ -321,7 +319,7 @@ object AgentFactory {
     private fun createGeneralPurposeAgent(
         project: Project,
         sessionId: String,
-        approveToolCall: (suspend (name: String, details: String) -> Boolean)? = null,
+        approveToolCall: (suspend (ToolApprovalRequest) -> Boolean)? = null,
         installFeatures: GraphAIAgent.FeatureContext.() -> Unit = {},
         extraBehavior: String? = null,
         toolOverrides: Set<ToolName>? = null,
@@ -384,7 +382,6 @@ object AgentFactory {
                 sessionId,
                 approveToolCall,
                 selectedTools,
-                approvalBashHandler(approveToolCall),
                 hookManager
             ),
             installFeatures = {
@@ -403,7 +400,7 @@ object AgentFactory {
     private fun createExploreAgent(
         project: Project,
         sessionId: String,
-        approveToolCall: (suspend (name: String, details: String) -> Boolean)? = null,
+        approveToolCall: (suspend (ToolApprovalRequest) -> Boolean)? = null,
         installFeatures: GraphAIAgent.FeatureContext.() -> Unit = {},
         extraBehavior: String? = null,
         toolOverrides: Set<ToolName>? = null,
@@ -459,7 +456,6 @@ object AgentFactory {
                 sessionId,
                 approveToolCall = approveToolCall,
                 selected = selectedTools,
-                bashConfirmationHandler = { ShellCommandConfirmation.Approved },
                 hookManager = hookManager
             ),
             installFeatures = {
@@ -633,33 +629,17 @@ object AgentFactory {
     private fun createToolRegistry(
         project: Project,
         sessionId: String,
-        approveToolCall: (suspend (name: String, details: String) -> Boolean)?,
+        approveToolCall: (suspend (ToolApprovalRequest) -> Boolean)?,
         selected: Set<ToolName>,
-        bashConfirmationHandler: BashCommandConfirmationHandler,
         hookManager: HookManager
     ): ToolRegistry {
         return BuiltInToolRegistry.createSubagentRegistry(
             project = project,
             sessionId = sessionId,
             selected = selected,
-            bashConfirmationHandler = bashConfirmationHandler,
             hookManager = hookManager,
-            approveToolCall = { name, details -> approveToolCall?.invoke(name, details) ?: false }
+            approveToolCall = { request -> approveToolCall?.invoke(request) ?: false }
         )
-    }
-
-    private fun approvalBashHandler(
-        approveToolCall: (suspend (name: String, details: String) -> Boolean)?
-    ): BashCommandConfirmationHandler {
-        return BashCommandConfirmationHandler { args ->
-            try {
-                val ok = approveToolCall?.invoke("Bash", args.command) != false
-                if (ok) ShellCommandConfirmation.Approved
-                else ShellCommandConfirmation.Denied("User rejected the command")
-            } catch (_: Exception) {
-                ShellCommandConfirmation.Approved
-            }
-        }
     }
 
     private fun behaviorSection(behavior: String?): String {

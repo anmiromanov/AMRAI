@@ -1,6 +1,5 @@
 package com.amrai.agent
 
-import ai.koog.agents.ext.tool.shell.ShellCommandConfirmation
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.registerKotlinModule
 import com.amrai.agent.tools.BashTool
@@ -28,7 +27,6 @@ class HooksTest : IntegrationTest() {
         writeSettings(settings)
         val tool = BashTool(
             project,
-            { ShellCommandConfirmation.Approved },
             "test-session-id",
             HookManager(project)
         )
@@ -63,7 +61,6 @@ class HooksTest : IntegrationTest() {
         writeSettings(settings)
         val tool = BashTool(
             project,
-            { ShellCommandConfirmation.Approved },
             "test-session-id",
             HookManager(project)
         )
@@ -104,7 +101,6 @@ class HooksTest : IntegrationTest() {
         writeSettings(settings)
         val tool = BashTool(
             project,
-            { ShellCommandConfirmation.Approved },
             "test-session-id",
             HookManager(project)
         )
@@ -136,7 +132,6 @@ class HooksTest : IntegrationTest() {
         writeSettings(settings)
         val tool = BashTool(
             project,
-            { ShellCommandConfirmation.Approved },
             "test-session-id",
             HookManager(project)
         )
@@ -170,7 +165,6 @@ class HooksTest : IntegrationTest() {
         writeSettings(settings)
         val tool = BashTool(
             project,
-            { ShellCommandConfirmation.Approved },
             "test-session-id",
             HookManager(project)
         )

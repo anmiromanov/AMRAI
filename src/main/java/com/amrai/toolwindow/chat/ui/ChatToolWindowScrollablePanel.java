@@ -3,6 +3,8 @@ package com.amrai.toolwindow.chat.ui;
 import com.intellij.openapi.roots.ui.componentsList.components.ScrollablePanel;
 import com.intellij.openapi.roots.ui.componentsList.layout.VerticalStackLayout;
 import com.amrai.toolwindow.ui.ResponseMessagePanel;
+import java.awt.Component;
+import java.awt.Container;
 import java.awt.Rectangle;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -70,6 +72,69 @@ public class ChatToolWindowScrollablePanel extends ScrollablePanel {
   public void update() {
     repaint();
     revalidate();
+  }
+
+  public void refreshChatFontSize() {
+    for (var component : getComponents()) {
+      refreshChatFontSize(component);
+    }
+    update();
+  }
+
+  public int applyAllChanges() {
+    var applied = 0;
+    for (var component : getComponents()) {
+      applied += applyAllChanges(component);
+    }
+    return applied;
+  }
+
+  public boolean hasPendingChanges() {
+    for (var component : getComponents()) {
+      if (hasPendingChanges(component)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static void refreshChatFontSize(Component component) {
+    if (component instanceof ChatMessageResponseBody responseBody) {
+      responseBody.refreshFontSize();
+    }
+    if (component instanceof Container container) {
+      for (var child : container.getComponents()) {
+        refreshChatFontSize(child);
+      }
+    }
+  }
+
+  private static int applyAllChanges(Component component) {
+    if (component instanceof ChatMessageResponseBody responseBody) {
+      return responseBody.applyAllChanges();
+    }
+    if (component instanceof Container container) {
+      var applied = 0;
+      for (var child : container.getComponents()) {
+        applied += applyAllChanges(child);
+      }
+      return applied;
+    }
+    return 0;
+  }
+
+  private static boolean hasPendingChanges(Component component) {
+    if (component instanceof ChatMessageResponseBody responseBody) {
+      return responseBody.hasPendingChanges();
+    }
+    if (component instanceof Container container) {
+      for (var child : container.getComponents()) {
+        if (hasPendingChanges(child)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   public JPanel getLastComponent() {
