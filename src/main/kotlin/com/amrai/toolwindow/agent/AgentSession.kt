@@ -119,6 +119,7 @@ data class AgentSession(
     var modelCode: String? = null,
     var resumeCheckpointRef: CheckpointRef? = null,
     var seededMessageHistory: List<PromptMessage>? = null,
+    var planMode: Boolean = false,
     val referencedFiles: List<VirtualFile> = emptyList(),
     val createdAt: Long = System.currentTimeMillis(),
     var lastActiveAt: Long = System.currentTimeMillis(),

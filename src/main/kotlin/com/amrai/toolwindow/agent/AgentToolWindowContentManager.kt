@@ -141,6 +141,14 @@ class AgentToolWindowContentManager(private val project: Project) : Disposable {
         activeSessions[sessionId]?.seededMessageHistory = history
     }
 
+    @Synchronized
+    fun setPlanMode(sessionId: String, enabled: Boolean) {
+        activeSessions[sessionId]?.planMode = enabled
+    }
+
+    @Synchronized
+    fun isPlanMode(sessionId: String): Boolean = activeSessions[sessionId]?.planMode == true
+
     companion object {
         fun getInstance(project: Project): AgentToolWindowContentManager {
             return project.service()

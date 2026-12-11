@@ -21,7 +21,12 @@ internal object BuiltInToolRegistry {
         parentModelSelection: ModelSelection,
         hookManager: HookManager,
         approveToolCall: suspend (ToolApprovalRequest) -> Boolean,
+        selectedTools: Set<ToolName>? = null,
+        planMode: Boolean = false,
     ): ToolRegistry {
+        val selected = selectedTools
+            ?: if (planMode) ToolName.readOnly.toSet() + ToolName.BASH + ToolName.TASK
+            else ToolName.entries.toSet()
         return ToolRegistry {
             val context = RegistrationContext(
                 project = project,
@@ -29,10 +34,11 @@ internal object BuiltInToolRegistry {
                 hookManager = hookManager,
                 approveToolCall = approveToolCall,
                 askUserEvents = events,
-                parentModelSelection = parentModelSelection
+                parentModelSelection = parentModelSelection,
+                planMode = planMode
             )
-            createTools(ToolName.entries, context).forEach { tool ->
-                tool(PermissionEnforcingTool.wrap(tool, project, context.approveToolCall))
+            createTools(selected, context).forEach { tool ->
+                tool(PermissionEnforcingTool.wrap(tool, project, context.approveToolCall, planMode))
             }
         }
     }
@@ -87,7 +93,8 @@ internal object BuiltInToolRegistry {
                     BashTool(
                         project = context.project,
                         sessionId = context.sessionId,
-                        hookManager = context.hookManager
+                        hookManager = context.hookManager,
+                        planMode = context.planMode
                     )
                 )
 
@@ -185,7 +192,8 @@ internal object BuiltInToolRegistry {
                                 context.sessionId,
                                 modelSelection,
                                 events,
-                                context.hookManager
+                                context.hookManager,
+                                planMode = context.planMode
                             )
                         )
                     } else {
@@ -293,7 +301,8 @@ internal object BuiltInToolRegistry {
         val hookManager: HookManager,
         val approveToolCall: suspend (ToolApprovalRequest) -> Boolean,
         val askUserEvents: AgentEvents? = null,
-        val parentModelSelection: ModelSelection? = null
+        val parentModelSelection: ModelSelection? = null,
+        val planMode: Boolean = false
     ) {
         val workingDirectory: String = project.basePath ?: System.getProperty("user.dir")
     }

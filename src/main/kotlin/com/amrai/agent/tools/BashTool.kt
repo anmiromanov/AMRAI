@@ -13,6 +13,7 @@ import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.amrai.agent.AgentToolOutputNotifier
 import com.amrai.agent.ToolRunContext
+import com.amrai.agent.plan.PlanModePolicy
 import com.amrai.settings.ProxyAISettingsService
 import com.amrai.settings.hooks.HookEventType
 import com.amrai.settings.hooks.HookManager
@@ -33,7 +34,8 @@ import kotlin.coroutines.cancellation.CancellationException
 class BashTool(
     private val project: Project,
     private val sessionId: String,
-    private val hookManager: HookManager
+    private val hookManager: HookManager,
+    private val planMode: Boolean = false
 ) : BaseTool<BashTool.Args, BashTool.Result>(
     workingDirectory = project.basePath ?: "",
     name = NAME,
@@ -221,6 +223,14 @@ class BashTool(
     override suspend fun doExecute(args: Args): Result {
         val workingDirectory = args.workingDirectory ?: super.workingDirectory
         val toolId = ToolRunContext.getToolId(sessionId)
+        if (planMode && !PlanModePolicy.isCommandAllowed(args.command)) {
+            return Result(
+                args.command,
+                null,
+                "${PlanModePolicy.BLOCKED_MESSAGE}: ${args.command}",
+                null
+            )
+        }
         if (shouldBlockByIgnore(args.command)) {
             return Result(
                 args.command,

@@ -81,6 +81,7 @@ class UserInputPanel @JvmOverloads constructor(
     private val reasoningEffortComponentFactory: ((UserInputPanel) -> JComponent)? = null,
     private val secondaryFooterComponentFactory: ((UserInputPanel) -> JComponent)? = null,
     private val secondaryFooterComponentVisibilityProvider: (() -> Boolean)? = null,
+    private val planModeComponentFactory: ((UserInputPanel) -> JComponent)? = null,
     private val promptEnhancerVisibilityProvider: (() -> Boolean)? = null,
     private val sessionTimelineVisibilityProvider: (() -> Boolean)? = null,
 ) : BorderLayoutPanel() {
@@ -638,6 +639,10 @@ class UserInputPanel @JvmOverloads constructor(
         }
         secondaryFooterComponentRef = secondaryFooterComponent
         secondaryFooterSeparatorRef = secondaryFooterSeparator
+        val planModeComponent = planModeComponentFactory?.invoke(this)?.apply {
+            cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+        }
+        val planModeSeparator = if (planModeComponent != null) createActionSeparator() else null
         val isSecondaryFooterVisible = secondaryFooterComponentVisibilityProvider?.invoke() ?: true
         secondaryFooterComponent?.isVisible = isSecondaryFooterVisible
         secondaryFooterSeparator?.isVisible = isSecondaryFooterVisible
@@ -662,6 +667,12 @@ class UserInputPanel @JvmOverloads constructor(
                                     cell(secondaryFooterSeparator).gap(RightGap.SMALL)
                                 }
                                 cell(secondaryFooterComponent).gap(RightGap.SMALL)
+                            }
+                            if (planModeComponent != null) {
+                                if (planModeSeparator != null) {
+                                    cell(planModeSeparator).gap(RightGap.SMALL)
+                                }
+                                cell(planModeComponent).gap(RightGap.SMALL)
                             }
                             if (agentTokenCounterPanel != null) {
                                 cell(agentTokenCounterPanel).gap(RightGap.SMALL)

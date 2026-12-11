@@ -16,10 +16,16 @@ sealed class AgentType(val value: String, val description: String) {
         description = "Fast agent specialized for exploring codebases and finding files/patterns"
     )
 
+    object PLAN : AgentType(
+        value = "plan",
+        description = "Read-only planning agent for architecture and implementation plans"
+    )
+
     companion object {
         fun fromString(value: String): AgentType = when (value.lowercase().trim()) {
             "general-purpose" -> GENERAL_PURPOSE
             "explore" -> EXPLORE
+            "plan" -> PLAN
             else -> throw IllegalArgumentException(
                 "Unknown agent type: '$value'. Valid types are: general-purpose, explore, plan."
             )

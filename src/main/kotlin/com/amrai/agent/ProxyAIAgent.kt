@@ -85,6 +85,7 @@ object ProxyAIAgent {
         sessionId: String,
         pendingMessages: ConcurrentHashMap<String, ArrayDeque<MessageWithContext>>,
         pendingRunContinuations: ConcurrentHashMap<String, PendingRunContinuation>,
+        planMode: Boolean = false,
     ): GraphAIAgentService<MessageWithContext, String> {
         val modelSelection =
             service<ModelSettings>().getModelSelectionForFeature(FeatureType.AGENT)
@@ -99,7 +100,8 @@ object ProxyAIAgent {
             events = events,
             sessionId = sessionId,
             parentModelSelection = modelSelection,
-            hookManager = hookManager
+            hookManager = hookManager,
+            planMode = planMode
         )
         return AIAgentService<MessageWithContext, String>(
             promptExecutor = executor,
@@ -125,7 +127,7 @@ object ProxyAIAgent {
                     // PROXYAI.md, skills, tools) can be cached by the provider.
                     system(
                         buildString {
-                            append(AgentSystemPrompts.createSystemPrompt(project, provider, modelSelection))
+                            append(AgentSystemPrompts.createSystemPrompt(project, provider, modelSelection, planMode))
                             projectInstructions?.let {
                                 append("\n\n# Project instructions (PROXYAI.md)\n\n")
                                 append(it)
@@ -335,14 +337,16 @@ object ProxyAIAgent {
         events: AgentEvents,
         sessionId: String,
         parentModelSelection: ModelSelection,
-        hookManager: HookManager
+        hookManager: HookManager,
+        planMode: Boolean
     ): ToolRegistry = BuiltInToolRegistry.createMainAgentRegistry(
         project = project,
         events = events,
         sessionId = sessionId,
         parentModelSelection = parentModelSelection,
         hookManager = hookManager,
-        approveToolCall = { request -> safeApprove(events, request, fallback = false) }
+        approveToolCall = { request -> safeApprove(events, request, fallback = false) },
+        planMode = planMode
     )
 
     private suspend fun safeApprove(

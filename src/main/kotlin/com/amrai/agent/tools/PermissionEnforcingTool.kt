@@ -5,6 +5,7 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import com.amrai.agent.ToolName
 import com.amrai.agent.ToolSpecs
+import com.amrai.agent.plan.PlanModePolicy
 import com.amrai.agent.tools.ide.BreakpointTool
 import com.amrai.agent.tools.ide.DebugSessionControlTool
 import com.amrai.agent.tools.ide.ExecuteRunConfigurationTool
@@ -26,6 +27,7 @@ class PermissionEnforcingTool private constructor(
     private val delegate: Tool<Any?, Any?>,
     private val project: Project,
     private val approve: suspend (ToolApprovalRequest) -> Boolean,
+    private val planMode: Boolean = false,
 ) : Tool<Any?, Any?>(
     argsType = delegate.argsType,
     resultType = delegate.resultType,
@@ -36,13 +38,18 @@ class PermissionEnforcingTool private constructor(
             tool: Tool<*, *>,
             project: Project,
             approve: suspend (ToolApprovalRequest) -> Boolean,
+            planMode: Boolean = false,
         ): Tool<*, *> {
             @Suppress("UNCHECKED_CAST")
-            return PermissionEnforcingTool(tool as Tool<Any?, Any?>, project, approve)
+            return PermissionEnforcingTool(tool as Tool<Any?, Any?>, project, approve, planMode)
         }
     }
 
     override suspend fun execute(args: Any?): Any? {
+        if (planMode) {
+            // Guard runs before approval so a mutation never shows a pointless diff.
+            PlanModePolicy.assertAllowed(delegate.name, args)
+        }
         val settings = project.service<ProxyAISettingsService>()
         if (!settings.isLegacyPermissionEnforcement()) {
             enforce(args, settings)

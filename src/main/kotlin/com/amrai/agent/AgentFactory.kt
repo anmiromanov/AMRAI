@@ -108,17 +108,34 @@ object AgentFactory {
                 hookManager
             )
 
-            AgentType.EXPLORE -> createExploreAgent(
-                project,
-                sessionId,
-                approveToolCall,
-                installHandler,
-                extraBehavior,
-                toolOverrides,
-                executor,
-                agentModel,
-                tokenCounter,
-                hookManager
+            AgentType.EXPLORE -> createReadOnlyAgent(
+                project = project,
+                sessionId = sessionId,
+                approveToolCall = approveToolCall,
+                installFeatures = installHandler,
+                toolOverrides = toolOverrides,
+                executor = executor,
+                agentModel = agentModel,
+                tokenCounter = tokenCounter,
+                hookManager = hookManager,
+                promptName = "explore-agent",
+                systemPrompt = exploreAgentPrompt(project, extraBehavior),
+                defaultTools = (ToolName.readOnly + ToolName.BASH).toSet()
+            )
+
+            AgentType.PLAN -> createReadOnlyAgent(
+                project = project,
+                sessionId = sessionId,
+                approveToolCall = approveToolCall,
+                installFeatures = installHandler,
+                toolOverrides = toolOverrides,
+                executor = executor,
+                agentModel = agentModel,
+                tokenCounter = tokenCounter,
+                hookManager = hookManager,
+                promptName = "plan-agent",
+                systemPrompt = planAgentPrompt(project, extraBehavior),
+                defaultTools = ToolName.readOnly.toSet()
             )
         }
     }
@@ -397,55 +414,27 @@ object AgentFactory {
         )
     }
 
-    private fun createExploreAgent(
+    private fun createReadOnlyAgent(
         project: Project,
         sessionId: String,
         approveToolCall: (suspend (ToolApprovalRequest) -> Boolean)? = null,
         installFeatures: GraphAIAgent.FeatureContext.() -> Unit = {},
-        extraBehavior: String? = null,
         toolOverrides: Set<ToolName>? = null,
         executor: PromptExecutor,
         agentModel: LLModel,
         tokenCounter: AtomicLong?,
-        hookManager: HookManager
+        hookManager: HookManager,
+        promptName: String,
+        systemPrompt: String,
+        defaultTools: Set<ToolName>
     ): AIAgent<String, String> {
-        val selectedTools = toolOverrides ?: (ToolName.readOnly + ToolName.BASH).toSet()
+        val selectedTools = toolOverrides ?: defaultTools
         return AIAgent.Companion(
             promptExecutor = executor,
             strategy = singleRunWithParallelAbility(executor, tokenCounter),
             agentConfig = AIAgentConfig(
-                prompt = prompt("explore-agent") {
-                    system(
-                        """
-                        You are an Explore subagent for codebase understanding. You are invoked by a main agent to gather context and answer questions by reading and searching the project. You do NOT modify files.
-
-                        ${getEnvironmentInfo(project)}${behaviorSection(extraBehavior)}${
-                            skillsSection(
-                                project
-                            )
-                        }
-
-                        # Tool Usage Policy (Read-only)
-                        - Use Read to examine files; IntelliJSearch to search patterns; WebSearch for source discovery; WebFetch for direct URL extraction; ResolveLibraryId/GetLibraryDocs for dependencies; TodoWrite to record findings.
-                        - You may call multiple tools in parallel when independent (e.g., read multiple files, run several searches at once).
-                        - Do not use Edit or Write. Avoid destructive Bash. Use Bash only for safe, read-only operations if strictly necessary.
-                        - Never guess parameters; first gather precise paths/patterns.
-
-                        # Tool Routing Rules
-                        - For library usage and best practices: ResolveLibraryId then GetLibraryDocs to retrieve relevant docs prior to summarizing advice.
-                        - Use IntelliJSearch for code navigation and symbol discovery.
-
-                        # Exploration Workflow
-                        - Initial scan: read key config/entry files in parallel; map structure.
-                        - Deep dive: run targeted searches and reads in parallel for related components.
-                        - Summarize: synthesize findings with concrete references; use TodoWrite to capture a brief outline of insights.
-
-                        # Good Practices
-                        - Prefer breadth-first sampling before deep dives.
-                        - Keep results actionable, with clear file paths and line references.
-                        - Stop when the question is fully answered or sufficient context is gathered; otherwise continue exploration.
-                        """.trimIndent()
-                    )
+                prompt = prompt(promptName) {
+                    system(systemPrompt)
                 },
                 model = agentModel,
                 maxAgentIterations = resolveMaxAgentIterations(),
@@ -470,6 +459,63 @@ object AgentFactory {
             }
         )
     }
+
+    private fun exploreAgentPrompt(project: Project, extraBehavior: String?): String =
+        """
+        You are an Explore subagent for codebase understanding. You are invoked by a main agent to gather context and answer questions by reading and searching the project. You do NOT modify files.
+
+        ${getEnvironmentInfo(project)}${behaviorSection(extraBehavior)}${
+            skillsSection(
+                project
+            )
+        }
+
+        # Tool Usage Policy (Read-only)
+        - Use Read to examine files; IntelliJSearch to search patterns; WebSearch for source discovery; WebFetch for direct URL extraction; ResolveLibraryId/GetLibraryDocs for dependencies; TodoWrite to record findings.
+        - You may call multiple tools in parallel when independent (e.g., read multiple files, run several searches at once).
+        - Do not use Edit or Write. Avoid destructive Bash. Use Bash only for safe, read-only operations if strictly necessary.
+        - Never guess parameters; first gather precise paths/patterns.
+
+        # Tool Routing Rules
+        - For library usage and best practices: ResolveLibraryId then GetLibraryDocs to retrieve relevant docs prior to summarizing advice.
+        - Use IntelliJSearch for code navigation and symbol discovery.
+
+        # Exploration Workflow
+        - Initial scan: read key config/entry files in parallel; map structure.
+        - Deep dive: run targeted searches and reads in parallel for related components.
+        - Summarize: synthesize findings with concrete references; use TodoWrite to capture a brief outline of insights.
+
+        # Good Practices
+        - Prefer breadth-first sampling before deep dives.
+        - Keep results actionable, with clear file paths and line references.
+        - Stop when the question is fully answered or sufficient context is gathered; otherwise continue exploration.
+        """.trimIndent()
+
+    private fun planAgentPrompt(project: Project, extraBehavior: String?): String =
+        """
+        You are a Plan subagent for software architecture and implementation planning. You are invoked by a main agent to investigate the codebase and return a concrete, step-by-step plan. You do NOT modify files.
+
+        ${getEnvironmentInfo(project)}${behaviorSection(extraBehavior)}${
+            skillsSection(
+                project
+            )
+        }
+
+        # Tool Usage Policy (Read-only)
+        - Use Read, IntelliJSearch, RepoMap, Diagnostics, WebSearch, WebFetch, and ResolveLibraryId/GetLibraryDocs to gather context. You may call multiple tools in parallel when independent.
+        - Do not use Edit or Write. Do not run Bash; execution is out of scope for planning.
+        - Never guess parameters; first gather precise paths/patterns.
+
+        # Planning Workflow
+        - Clarify the goal, constraints, and acceptance criteria from the task.
+        - Inspect the relevant code and the surrounding patterns before proposing changes.
+        - Return a concise, ordered plan: files to change, key decisions, and risks. State assumptions explicitly.
+
+        # Good Practices
+        - Reference concrete file paths and symbols.
+        - Prefer the smallest change that fully solves the problem; mention alternatives only when they matter.
+        - Stop when the plan is actionable; do not speculate beyond the available evidence.
+        """.trimIndent()
 
     private fun buildUsageAwareInstallHandler(
         provider: ServiceType,

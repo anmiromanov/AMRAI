@@ -23,10 +23,16 @@ internal object AgentSystemPrompts {
     private val geminiPrompt: String by lazy { loadPrompt("/prompts/agent/google.txt") }
     private val anthropicPrompt: String by lazy { loadPrompt("/prompts/agent/anthropic.txt") }
 
+    internal const val PLAN_MODE_SECTION = """# Plan Mode
+You are in read-only plan mode. Do not create, edit, delete, move or rename
+files. Do not run commands that mutate state. Investigate the codebase,
+then produce a concrete step-by-step plan with file references and risks."""
+
     fun createSystemPrompt(
         project: Project,
         provider: ServiceType,
         modelSelection: ModelSelection?,
+        planMode: Boolean = false,
     ): String {
         val projectPath = project.basePath
         val base = when (provider) {
@@ -44,8 +50,12 @@ internal object AgentSystemPrompts {
             ServiceType.DEEPSEEK -> createOpenAiSystemPrompt(projectPath)
             else -> createAnthropicSystemPrompt(projectPath)
         }
-        val skillsSection = buildSkillsSection(project)
-        return if (skillsSection.isBlank()) base else "$base\n\n$skillsSection"
+        val sections = buildList {
+            add(base)
+            if (planMode) add(PLAN_MODE_SECTION)
+            add(buildSkillsSection(project))
+        }.filter { it.isNotBlank() }
+        return sections.joinToString("\n\n")
     }
 
     private fun createProxyAiSystemPrompt(

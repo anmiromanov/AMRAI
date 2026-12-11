@@ -42,6 +42,7 @@ object SubagentDefaults {
         return when (agentType) {
             AgentType.GENERAL_PURPOSE -> GENERAL_ID
             AgentType.EXPLORE -> EXPLORER_ID
+            AgentType.PLAN -> null
         }
     }
 }

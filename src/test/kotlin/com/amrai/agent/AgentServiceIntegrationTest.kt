@@ -563,7 +563,8 @@ private class RecordingRuntimeFactory(
         events: AgentEvents,
         sessionId: String,
         pendingMessages: ConcurrentHashMap<String, ArrayDeque<MessageWithContext>>,
-        pendingRunContinuations: ConcurrentHashMap<String, PendingRunContinuation>
+        pendingRunContinuations: ConcurrentHashMap<String, PendingRunContinuation>,
+        planMode: Boolean
     ): AIAgentService<MessageWithContext, String, out AIAgent<MessageWithContext, String>> {
         val service = FakeManagedAgentService(checkpointStorage, model, sessionId, pendingRunContinuations)
         createdServices.add(service)
@@ -584,7 +585,8 @@ private class ControlledCancellationRuntimeFactory(
         events: AgentEvents,
         sessionId: String,
         pendingMessages: ConcurrentHashMap<String, ArrayDeque<MessageWithContext>>,
-        pendingRunContinuations: ConcurrentHashMap<String, PendingRunContinuation>
+        pendingRunContinuations: ConcurrentHashMap<String, PendingRunContinuation>,
+        planMode: Boolean
     ): AIAgentService<MessageWithContext, String, out AIAgent<MessageWithContext, String>> {
         val created = ControlledCancellationManagedAgentService(
             checkpointStorage,
@@ -610,7 +612,8 @@ private class TombstoneRuntimeFactory(
         events: AgentEvents,
         sessionId: String,
         pendingMessages: ConcurrentHashMap<String, ArrayDeque<MessageWithContext>>,
-        pendingRunContinuations: ConcurrentHashMap<String, PendingRunContinuation>
+        pendingRunContinuations: ConcurrentHashMap<String, PendingRunContinuation>,
+        planMode: Boolean
     ): AIAgentService<MessageWithContext, String, out AIAgent<MessageWithContext, String>> {
         val created = TombstoneManagedAgentService(
             checkpointStorage,
@@ -636,7 +639,8 @@ private class DelayedCompletionRuntimeFactory(
         events: AgentEvents,
         sessionId: String,
         pendingMessages: ConcurrentHashMap<String, ArrayDeque<MessageWithContext>>,
-        pendingRunContinuations: ConcurrentHashMap<String, PendingRunContinuation>
+        pendingRunContinuations: ConcurrentHashMap<String, PendingRunContinuation>,
+        planMode: Boolean
     ): AIAgentService<MessageWithContext, String, out AIAgent<MessageWithContext, String>> {
         val created = DelayedCompletionManagedAgentService(
             checkpointStorage,

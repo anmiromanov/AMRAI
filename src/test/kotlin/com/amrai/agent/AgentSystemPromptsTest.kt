@@ -24,4 +24,15 @@ class AgentSystemPromptsTest : IntegrationTest() {
             .describedAs("DeepSeek must not fall back to the Anthropic agent system prompt")
             .isNotEqualTo(anthropicPrompt)
     }
+
+    fun testPlanModeAddsReadOnlySectionToSystemPrompt() {
+        val regular = AgentSystemPrompts.createSystemPrompt(project, ServiceType.OPENAI, null)
+        val planMode = AgentSystemPrompts.createSystemPrompt(project, ServiceType.OPENAI, null, planMode = true)
+
+        assertThat(regular).doesNotContain("# Plan Mode")
+        assertThat(planMode)
+            .contains("# Plan Mode")
+            .contains("You are in read-only plan mode")
+            .startsWith(regular.substringBefore("# Plan Mode").trimEnd().take(64))
+    }
 }

@@ -43,6 +43,7 @@ class TaskTool(
     private val parentModelSelection: ModelSelection,
     private val events: AgentEvents,
     private val hookManager: HookManager,
+    private val planMode: Boolean = false,
 ) : BaseTool<TaskTool.Args, TaskTool.Result>(
     workingDirectory = project.basePath ?: System.getProperty("user.dir"),
     name = NAME,
@@ -246,6 +247,12 @@ class TaskTool(
         totalTokenCounter: AtomicLong
     ): AIAgent<String, String> {
         val approveToolCall = approvalHandler(trackingEvents)
+        val planTools = if (planMode) ToolName.readOnly.toSet() else null
+        val planToolIds = planTools?.mapTo(mutableSetOf()) { it.id }
+        val effectiveBehavior = listOfNotNull(
+            extraBehaviorOrNull(configuredSubagent),
+            AgentSystemPrompts.PLAN_MODE_SECTION.takeIf { planMode }
+        ).joinToString("\n\n").ifBlank { null }
         return if (!isBuiltInAgentType(args.subagentType)) {
             val customSubagent = configuredSubagent
                 ?: error("Unknown subagent type: ${args.subagentType}")
@@ -255,8 +262,8 @@ class TaskTool(
                 project,
                 sessionId,
                 customSubagent.title,
-                customSubagent.objective,
-                customSubagent.tools.toSet(),
+                effectiveBehavior ?: customSubagent.objective,
+                customSubagent.tools.toSet().let { tools -> planToolIds?.let(tools::intersect) ?: tools },
                 approveToolCall = approveToolCall,
                 onAgentToolCallStarting = toolCallBridge::onToolCallStarting,
                 onAgentToolCallCompleted = toolCallBridge::onToolCallCompleted,
@@ -277,12 +284,15 @@ class TaskTool(
                 onAgentToolCallCompleted = toolCallBridge::onToolCallCompleted,
                 onCreditsAvailable = trackingEvents::onCreditsAvailable,
                 tokenCounter = totalTokenCounter,
-                extraBehavior = configuredSubagent?.objective?.takeIf { it.isNotBlank() },
-                toolOverrides = configuredSubagent?.let { ToolName.parse(it.tools) },
+                extraBehavior = effectiveBehavior,
+                toolOverrides = planTools ?: configuredSubagent?.let { ToolName.parse(it.tools) },
                 hookManager = hookManager
             )
         }
     }
+
+    private fun extraBehaviorOrNull(configuredSubagent: ProxyAISubagent?): String? =
+        configuredSubagent?.objective?.takeIf { it.isNotBlank() }
 
     private fun buildExternalSubagentPrompt(
         args: Args,
@@ -465,6 +475,7 @@ private fun buildTaskDescription(project: Project): String {
                 Built-in agent types:
                 - general-purpose: General-purpose agent for researching complex questions, searching for code, and executing multi-step tasks.
                 - explore: Fast agent specialized for exploring codebases.
+                - plan: Read-only planning agent that returns an implementation plan without modifying files.
 
                 Custom subagents:
                 - You may also pass the exact name of a configured subagent (as shown in AMRAI Settings > Subagents) in the subagent_type field.
@@ -499,10 +510,7 @@ private fun buildTaskDescription(project: Project): String {
 }
 
 private fun isBuiltInAgentType(value: String): Boolean {
-    return when (value.lowercase().trim()) {
-        "general-purpose", "explore" -> true
-        else -> false
-    }
+    return runCatching { AgentType.fromString(value) }.isSuccess
 }
 
 private fun approvalHandler(events: AgentEvents): suspend (ToolApprovalRequest) -> Boolean =

@@ -34,6 +34,7 @@ internal fun interface AgentRuntimeFactory {
         sessionId: String,
         pendingMessages: ConcurrentHashMap<String, ArrayDeque<MessageWithContext>>,
         pendingRunContinuations: ConcurrentHashMap<String, PendingRunContinuation>,
+        planMode: Boolean,
     ): AIAgentService<MessageWithContext, String, out AIAgent<MessageWithContext, String>>
 }
 
@@ -49,7 +50,8 @@ class AgentService(private val project: Project) {
         val provider: ServiceType,
         val modelSignature: ModelRuntimeSignature,
         val selectedServerIds: Set<String>,
-        val events: AgentEvents
+        val events: AgentEvents,
+        val planMode: Boolean
     )
 
     private data class ModelRuntimeSignature(
@@ -66,7 +68,7 @@ class AgentService(private val project: Project) {
     private val sessionAgents = ConcurrentHashMap<String, AIAgent<MessageWithContext, String>>()
     private val sessionRuntimes = ConcurrentHashMap<String, SessionRuntime>()
     internal var runtimeFactory: AgentRuntimeFactory =
-        AgentRuntimeFactory { p, storage, provider, events, sid, pending, continuations ->
+        AgentRuntimeFactory { p, storage, provider, events, sid, pending, continuations, planMode ->
             ProxyAIAgent.createService(
                 project = p,
                 checkpointStorage = storage,
@@ -74,7 +76,8 @@ class AgentService(private val project: Project) {
                 events = events,
                 sessionId = sid,
                 pendingMessages = pending,
-                pendingRunContinuations = continuations
+                pendingRunContinuations = continuations,
+                planMode = planMode
             )
         }
     private val historyService = project.service<AgentCheckpointHistoryService>()
@@ -400,11 +403,13 @@ class AgentService(private val project: Project) {
         val selectedServerIds =
             project.service<AgentMcpContextService>().get(sessionId)?.selectedServerIds
                 ?: emptySet()
+        val planMode = project.service<AgentToolWindowContentManager>().isPlanMode(sessionId)
         val existing = sessionRuntimes[sessionId]
         if (existing != null &&
             existing.provider == provider &&
             existing.modelSignature == modelSignature &&
             existing.selectedServerIds == selectedServerIds &&
+            existing.planMode == planMode &&
             existing.events === events
         ) {
             return existing
@@ -420,12 +425,14 @@ class AgentService(private val project: Project) {
                 events = events,
                 sessionId = sessionId,
                 pendingMessages = pendingMessages,
-                pendingRunContinuations = pendingRunContinuations
+                pendingRunContinuations = pendingRunContinuations,
+                planMode = planMode
             ),
             provider = provider,
             modelSignature = modelSignature,
             selectedServerIds = selectedServerIds,
-            events = events
+            events = events,
+            planMode = planMode
         )
         sessionRuntimes[sessionId] = created
         return created

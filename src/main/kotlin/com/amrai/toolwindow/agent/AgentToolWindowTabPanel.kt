@@ -60,6 +60,7 @@ import javax.swing.Box
 import javax.swing.BoxLayout
 import javax.swing.JComponent
 import javax.swing.JPanel
+import javax.swing.JToggleButton
 import ai.koog.prompt.message.Message as PromptMessage
 
 class AgentToolWindowTabPanel(
@@ -69,6 +70,7 @@ class AgentToolWindowTabPanel(
 ) : BorderLayoutPanel(), Disposable {
     companion object {
         private const val RECOVERED_CONVERSATION_RENDER_BATCH_SIZE = 6
+        private const val PLAN_MODE_TOOLTIP = "Read-only: no writes or shell mutations"
     }
 
     private data class RecoveredPendingToolCall(
@@ -139,6 +141,7 @@ class AgentToolWindowTabPanel(
         reasoningEffortComponentFactory = { createAgentReasoningEffortSelector() },
         secondaryFooterComponentFactory = ::createAgentRuntimeOptionsSelector,
         secondaryFooterComponentVisibilityProvider = { !agentSession.externalAgentId.isNullOrBlank() },
+        planModeComponentFactory = { createPlanModeToggle() },
         promptEnhancerVisibilityProvider = { agentSession.externalAgentId.isNullOrBlank() },
         sessionTimelineVisibilityProvider = { agentSession.externalAgentId.isNullOrBlank() }
     )
@@ -505,6 +508,28 @@ class AgentToolWindowTabPanel(
                 }
             }
         }.createCustomComponent(com.intellij.openapi.actionSystem.ActionPlaces.UNKNOWN)
+    }
+
+    private fun createPlanModeToggle(): JComponent {
+        val toggle = JToggleButton()
+        fun refreshState() {
+            val running = project.service<AgentService>().isSessionRunning(sessionId)
+            toggle.text = if (toggle.isSelected) "Plan: on" else "Plan"
+            toggle.toolTipText = when {
+                toggle.isSelected && running -> "Read-only plan mode is on. Applies to the next message."
+                toggle.isSelected -> "Read-only plan mode is on. No writes or shell mutations."
+                else -> PLAN_MODE_TOOLTIP
+            }
+        }
+        return toggle.apply {
+            isOpaque = false
+            isSelected = agentSession.planMode
+            refreshState()
+            addActionListener {
+                project.service<AgentToolWindowContentManager>().setPlanMode(sessionId, isSelected)
+                refreshState()
+            }
+        }
     }
 
     private fun displayLandingView() {
