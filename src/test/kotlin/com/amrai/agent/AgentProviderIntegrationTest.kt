@@ -245,12 +245,12 @@ class AgentProviderIntegrationTest : IntegrationTest() {
             assertThat(request.uri.path).isEqualTo("/v2/chat/completions")
             assertThat(request.method).isEqualTo("POST")
             assertThat(extractPromptText(request)).contains("Read the fixture and repeat its contents")
-            proxyAiChatCompletionToolCallChunks("""{"file_path":"${fixture.path}"}""")
+            proxyAiChatCompletionToolCallChunks(jsonMapResponse("file_path", fixture.path))
         }
         expectCodeGPT { request ->
             assertThat(request.uri.path).isEqualTo("/v2/chat/completions")
             assertThat(request.method).isEqualTo("POST")
-            assertThat(request.body.toString()).contains(fixture.renderedResult)
+            assertThat(request.body.toString()).contains(fixture.contents)
             proxyAiChatCompletionChunks("ProxyAI read: ${fixture.contents}")
         }
 
@@ -272,12 +272,12 @@ class AgentProviderIntegrationTest : IntegrationTest() {
             assertThat(request.uri.path).isEqualTo("/v1/messages")
             assertThat(request.method).isEqualTo("POST")
             assertThat(extractPromptText(request)).contains("Read the fixture and repeat its contents")
-            anthropicToolUseChunks("""{"file_path":"${fixture.path}"}""")
+            anthropicToolUseChunks(jsonMapResponse("file_path", fixture.path))
         }
         expectAnthropic { request ->
             assertThat(request.uri.path).isEqualTo("/v1/messages")
             assertThat(request.method).isEqualTo("POST")
-            assertThat(request.body.toString()).contains(fixture.renderedResult)
+            assertThat(request.body.toString()).contains(fixture.contents)
             anthropicTextChunks("Anthropic read: ${fixture.contents}")
         }
 
@@ -450,7 +450,7 @@ class AgentProviderIntegrationTest : IntegrationTest() {
                     model = "custom-responses-model",
                     toolName = "Read",
                     callId = "call_custom_responses_read",
-                    arguments = """{"file_path":"${fixture.path}"}"""
+                    arguments = jsonMapResponse("file_path", fixture.path)
                 )
             )
         })
@@ -493,7 +493,7 @@ class AgentProviderIntegrationTest : IntegrationTest() {
                 model = "custom-responses-model",
                 toolName = "Read",
                 callId = "call_custom_responses_stream_read",
-                arguments = """{"file_path":"${fixture.path}"}"""
+                arguments = jsonMapResponse("file_path", fixture.path)
             )
         })
         expectCustomOpenAI(StreamHttpExchange { request ->
@@ -1222,7 +1222,7 @@ class AgentProviderIntegrationTest : IntegrationTest() {
             item["type"] == "function_call" &&
                 item["name"] == toolName &&
                 item["call_id"] == callId &&
-                item["arguments"] == """{"file_path":"${fixture.path}"}"""
+                item["arguments"] == jsonMapResponse("file_path", fixture.path)
         }).isTrue()
         assertThat(items.any { item ->
             item["type"] == "function_call_output" &&

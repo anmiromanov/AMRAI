@@ -70,6 +70,7 @@ class ConfigurationSettingsState : BaseState() {
     var temperature by property(0.1f) { max(0f, min(1f, it)) }
     var maxAgentIterations by property(AgentConfigurationDefaults.DEFAULT_MAX_AGENT_ITERATIONS)
     var reasoningEffort by enum(AgentConfigurationDefaults.DEFAULT_REASONING_EFFORT)
+    var promptCachingEnabled by property(true)
     var checkForPluginUpdates by property(true)
     var checkForNewScreenshots by property(false)
     var screenshotWatchPaths by list<String>()

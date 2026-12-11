@@ -688,7 +688,10 @@ class AgentEventHandler(
                     totalTokens = event.usedTokens,
                     sizeTokens = event.sizeTokens,
                     costAmount = event.costAmount,
-                    costCurrency = event.costCurrency
+                    costCurrency = event.costCurrency,
+                    cachedInputTokens = event.cachedInputTokens,
+                    cacheCreationTokens = event.cacheCreationTokens,
+                    cacheReadTokens = event.cacheReadTokens
                 )
             )
     }

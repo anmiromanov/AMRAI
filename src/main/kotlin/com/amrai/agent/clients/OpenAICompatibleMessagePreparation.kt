@@ -206,7 +206,7 @@ internal fun List<OpenAIMessage>.fillMissingReasoningContentForDeepSeek(
 ): List<OpenAIMessage> {
     if (!toolsPresent) return this
     return map { message ->
-        if (message is OpenAIMessage.Assistant && message.reasoningContent == null) {
+        if (message is OpenAIMessage.Assistant && !message.toolCalls.isNullOrEmpty() && message.reasoningContent == null) {
             OpenAIMessage.Assistant(
                 content = message.content,
                 reasoningContent = "",

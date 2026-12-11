@@ -14,7 +14,6 @@ import ai.koog.agents.snapshot.providers.file.JVMFilePersistenceStorageProvider
 import ai.koog.prompt.dsl.prompt
 import ai.koog.prompt.llm.LLModel
 import ai.koog.prompt.message.Message
-import ai.koog.prompt.message.RequestMetaInfo
 import ai.koog.prompt.tokenizer.Tokenizer
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
@@ -40,12 +39,10 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import java.nio.file.Files
 import java.nio.file.Paths
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.time.Clock
 
 data class ToolError(val message: String)
 
@@ -122,21 +119,17 @@ object ProxyAIAgent {
             ),
             agentConfig = AIAgentConfig(
                 prompt = prompt("proxyai-agent") {
-                    system(AgentSystemPrompts.createSystemPrompt(project, provider, modelSelection))
-
-                    projectInstructions?.let {
-                        message(
-                            Message.User(
-                                content = it,
-                                metaInfo = RequestMetaInfo(
-                                    Clock.System.now(),
-                                    JsonObject(buildMap<String, JsonPrimitive> {
-                                        put("cacheable", JsonPrimitive(true))
-                                    })
-                                )
-                            )
-                        )
-                    }
+                    // Instructions live in the system block so the stable prefix (system prompt,
+                    // PROXYAI.md, skills, tools) can be cached by the provider.
+                    system(
+                        buildString {
+                            append(AgentSystemPrompts.createSystemPrompt(project, provider, modelSelection))
+                            projectInstructions?.let {
+                                append("\n\n# Project instructions (PROXYAI.md)\n\n")
+                                append(it)
+                            }
+                        }
+                    )
                 },
                 model = agentModel,
                 maxAgentIterations = resolveMaxAgentIterations(),

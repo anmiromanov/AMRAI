@@ -1,0 +1,64 @@
+package com.amrai.agent.cache
+
+import com.amrai.agent.agentJson
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.api.createClientPlugin
+import io.ktor.http.ContentType
+import io.ktor.http.content.TextContent
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/**
+ * Adds Anthropic `cache_control` breakpoints to the serialized request body.
+ *
+ * Koog 0.8.0 does not serialize `Message.cacheControl` for Anthropic, so the stable prefix
+ * (system prompt with project instructions and the tool list) is marked on the wire instead.
+ * The markers go on the last system block and the last tool, never on user messages: caching a
+ * dynamic user turn would only add cache-write costs.
+ */
+internal object AnthropicCacheControlInjector {
+
+    private const val CACHE_CONTROL = "cache_control"
+    private val EPHEMERAL = buildJsonObject { put("type", "ephemeral") }
+
+    fun inject(body: String): String {
+        val root = runCatching { agentJson.parseToJsonElement(body) }.getOrNull() as? JsonObject
+            ?: return body
+        val system = (root["system"] as? JsonArray)?.withCacheControlOnLast()
+        val tools = (root["tools"] as? JsonArray)?.withCacheControlOnLast()
+        if (system == null && tools == null) return body
+
+        val updated = buildJsonObject {
+            root.forEach { (key, value) ->
+                when (key) {
+                    "system" -> put(key, system ?: value)
+                    "tools" -> put(key, tools ?: value)
+                    else -> put(key, value)
+                }
+            }
+        }
+        return updated.toString()
+    }
+
+    /** Returns the array with `cache_control` on its last element, or null when nothing changed. */
+    private fun JsonArray.withCacheControlOnLast(): JsonArray? {
+        val last = lastOrNull() as? JsonObject ?: return null
+        if (last.containsKey(CACHE_CONTROL)) return null
+        return JsonArray(dropLast(1) + JsonObject(last + (CACHE_CONTROL to EPHEMERAL)))
+    }
+}
+
+internal val AnthropicCacheControlPlugin = createClientPlugin("AnthropicCacheControl") {
+    transformRequestBody { _, content, _ ->
+        if (!PromptCacheSettings.isEnabled()) return@transformRequestBody null
+        val body = content as? String ?: return@transformRequestBody null
+        val injected = AnthropicCacheControlInjector.inject(body)
+        if (injected == body) null else TextContent(injected, ContentType.Application.Json)
+    }
+}
+
+internal fun HttpClient.installAnthropicPromptCache(): HttpClient = config {
+    install(AnthropicCacheControlPlugin)
+}

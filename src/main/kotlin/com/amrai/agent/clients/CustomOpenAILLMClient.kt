@@ -23,6 +23,8 @@ import ai.koog.prompt.streaming.StreamFrame
 import ai.koog.prompt.streaming.buildStreamFrameFlow
 import ai.koog.prompt.streaming.requireEndFrame
 import com.amrai.agent.agentJson
+import com.amrai.agent.cache.PromptCacheUsage
+import com.amrai.agent.cache.withCacheUsage
 import com.amrai.codecompletions.InfillPromptTemplate
 import com.amrai.codecompletions.InfillRequest
 import com.amrai.settings.Placeholder
@@ -371,7 +373,7 @@ class CustomOpenAILLMClient(
                 choice.finishReason?.let { finishReason = it }
             }
 
-            chunk.usage?.let { metaInfo = createMetaInfo(it) }
+            chunk.usage?.let { metaInfo = it.toMetaInfo(clock) }
         }
 
         emitEnd(finishReason, metaInfo)
@@ -1201,13 +1203,42 @@ public class ReasoningAwareStreamChoice(
 @Serializable
 public class ReasoningAwareStreamResponse(
     val choices: List<ReasoningAwareStreamChoice> = emptyList(),
-    val usage: OpenAIUsage? = null,
+    val usage: CacheAwareUsage? = null,
     // Response-level fields required by Koog's OpenAI base abstractions (streaming frames
     // ignore them, but the DeepSeek client surfaces this DTO as its chat/stream response type).
     override val id: String = "",
     override val model: String = "",
     override val created: Long = 0L,
 ) : OpenAIBaseLLMStreamResponse
+
+/**
+ * OpenAI-compatible usage plus cache counters.
+ *
+ * The shared client `json` applies [JsonNamingStrategy.SnakeCase], so `promptCacheHitTokens`
+ * maps to DeepSeek's `prompt_cache_hit_tokens`, while `promptTokensDetails.cachedTokens`
+ * covers the OpenAI `cached_tokens` shape.
+ */
+@Serializable
+public class CacheAwareUsage(
+    val promptTokens: Int? = null,
+    val completionTokens: Int? = null,
+    val totalTokens: Int? = null,
+    val promptTokensDetails: PromptTokensDetails? = null,
+    val promptCacheHitTokens: Int? = null,
+    val promptCacheMissTokens: Int? = null,
+)
+
+internal fun CacheAwareUsage?.toMetaInfo(clock: Clock): ResponseMetaInfo = ResponseMetaInfo.create(
+    clock = clock,
+    totalTokensCount = this?.totalTokens,
+    inputTokensCount = this?.promptTokens,
+    outputTokensCount = this?.completionTokens,
+).withCacheUsage(
+    PromptCacheUsage(
+        cachedInputTokens = this?.promptTokensDetails?.cachedTokens?.toLong(),
+        cacheReadTokens = this?.promptCacheHitTokens?.toLong(),
+    )
+)
 
 /**
  * OpenAI-compatible `/models` listing response used by the DeepSeek client.
@@ -1232,7 +1263,7 @@ internal class OpenAIModelData(
 @Serializable
 class DeepSeekChatResponse(
     val choices: List<DeepSeekChatChoice> = emptyList(),
-    val usage: OpenAIUsage? = null,
+    val usage: CacheAwareUsage? = null,
     override val id: String = "",
     override val model: String = "",
     override val created: Long = 0L,

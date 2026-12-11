@@ -19,6 +19,8 @@ import ai.koog.prompt.message.ResponseMetaInfo
 import ai.koog.prompt.params.LLMParams
 import ai.koog.prompt.streaming.StreamFrame
 import ai.koog.prompt.streaming.buildStreamFrameFlow
+import com.amrai.agent.cache.PromptCacheUsage
+import com.amrai.agent.cache.withCacheUsage
 import com.amrai.agent.clients.ProxyAIClientSettings.Companion.DEFAULT_AUTO_APPLY_PATH
 import com.amrai.agent.clients.ProxyAIClientSettings.Companion.DEFAULT_USER_DETAILS_PATH
 import com.amrai.completions.autoapply.AutoApplyRequest
@@ -263,12 +265,18 @@ class ProxyAILLMClient(
 
     private fun createProxyMetaInfo(usage: ProxyAIUsage?): ResponseMetaInfo {
         val metadata = usage?.credits?.toMetadata()
-        return ResponseMetaInfo.create(
+        val metaInfo = ResponseMetaInfo.create(
             clock = clock,
             totalTokensCount = usage?.totalTokens,
             inputTokensCount = usage?.promptTokens,
             outputTokensCount = usage?.completionTokens,
             metadata = metadata
+        )
+        return metaInfo.withCacheUsage(
+            PromptCacheUsage(
+                cachedInputTokens = usage?.promptTokensDetails?.cachedTokens?.toLong(),
+                cacheReadTokens = usage?.promptCacheHitTokens?.toLong()
+            )
         )
     }
 

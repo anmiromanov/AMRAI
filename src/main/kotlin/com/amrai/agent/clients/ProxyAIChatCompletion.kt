@@ -105,6 +105,12 @@ public class ProxyAIUsage(
     public val completionTokens: Int? = null,
     @SerialName("total_tokens")
     public val totalTokens: Int? = null,
+    @SerialName("prompt_tokens_details")
+    public val promptTokensDetails: PromptTokensDetails? = null,
+    @SerialName("prompt_cache_hit_tokens")
+    public val promptCacheHitTokens: Int? = null,
+    @SerialName("prompt_cache_miss_tokens")
+    public val promptCacheMissTokens: Int? = null,
     public val credits: ProxyAICredits? = null,
 )
 

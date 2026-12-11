@@ -14,7 +14,6 @@ import ai.koog.prompt.executor.clients.openai.base.models.OpenAIMessage
 import ai.koog.prompt.executor.clients.openai.base.models.OpenAITool
 import ai.koog.prompt.executor.clients.openai.base.models.OpenAIResponseFormat
 import ai.koog.prompt.executor.clients.openai.base.models.OpenAIToolChoice
-import ai.koog.prompt.executor.clients.openai.base.models.OpenAIUsage
 import ai.koog.prompt.llm.LLMCapability
 import ai.koog.prompt.llm.LLMProvider
 import ai.koog.prompt.llm.LLModel
@@ -288,7 +287,7 @@ class CodeGPTDeepSeekLLMClient private constructor(
 
     override fun processProviderChatResponse(response: DeepSeekChatResponse): List<LLMChoice> {
         require(response.choices.isNotEmpty()) { "Empty choices in response" }
-        val metaInfo = createMetaInfo(response.usage)
+        val metaInfo = response.usage.toMetaInfo(clock)
         return response.choices.map { choice ->
             choice.toMessageResponses(choice.finishReason, metaInfo)
         }
@@ -436,7 +435,7 @@ class CodeGPTDeepSeekLLMClient private constructor(
                 }
                 choice.finishReason?.let { finishReason = it }
             }
-            chunk.usage?.let { metaInfo = createMetaInfo(it) }
+            chunk.usage?.let { metaInfo = it.toMetaInfo(clock) }
         }
 
         // Close the trailing reasoning block before the (completed) tool calls and stream end.

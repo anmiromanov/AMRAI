@@ -923,4 +923,102 @@ class DeepSeekRequestSerializationTest : IntegrationTest() {
         // call the content field must not leak the reasoning text.
         assertThat(assistant.getValue("content").jsonPrimitive.content).isEmpty()
     }
+
+    fun test38multisteptoolloopwithoutreasoningonfinalanswerdoesnotgainreasoningcontent() {
+        val toolCall1 = OpenAIMessage.Assistant(
+            content = null,
+            toolCalls = listOf(
+                OpenAIToolCall(id = "call_1", function = OpenAIFunction(name = "read_file", arguments = """{"path":"a.txt"}"""))
+            )
+        )
+        val toolCall2 = OpenAIMessage.Assistant(
+            reasoningContent = "Second thought",
+            content = null,
+            toolCalls = listOf(
+                OpenAIToolCall(id = "call_2", function = OpenAIFunction(name = "search", arguments = """{"q":"x"}"""))
+            )
+        )
+        val messages = listOf(
+            OpenAIMessage.User(content = Content.Text("do the task")),
+            OpenAIMessage.Assistant(content = Content.Text("First thought"), reasoningContent = "First thought"),
+            toolCall1,
+            OpenAIMessage.Tool(content = Content.Text("file body"), toolCallId = "call_1"),
+            toolCall2,
+            OpenAIMessage.Tool(content = Content.Text("search body"), toolCallId = "call_2"),
+            OpenAIMessage.Assistant(content = Content.Text("Final answer without reasoning"))
+        )
+        val tools = listOf(
+            OpenAITool(
+                OpenAIToolFunction(
+                    name = "read_file",
+                    description = "Reads a file",
+                    parameters = buildJsonObject { put("type", JsonPrimitive("object")) }
+                )
+            )
+        )
+
+        val assistants = messagesOf(
+            CodeGPTDeepSeekLLMClient.buildChatRequestBody(
+                messages = messages,
+                tools = tools,
+                modelId = "deepseek-v4-pro"
+            )
+        ).filter { it.getValue("role").jsonPrimitive.content == "assistant" }
+
+        assertThat(assistants).hasSize(3)
+        assertThat(assistants[0].getValue("reasoning_content").jsonPrimitive.content).isEqualTo("First thought")
+        assertThat(assistants[1].getValue("reasoning_content").jsonPrimitive.content).isEqualTo("Second thought")
+        assertThat(assistants[2].containsKey("reasoning_content"))
+            .`as`("final text assistant turn without reasoning must not gain an empty reasoning_content")
+            .isFalse()
+        assertThat(assistants[2].getValue("content").jsonPrimitive.content).isEqualTo("Final answer without reasoning")
+    }
+
+    fun test39reserializationkeepsverbatimreasoningwithoutduplication() {
+        val messages = listOf(
+            OpenAIMessage.User(content = Content.Text("read")),
+            OpenAIMessage.Assistant(
+                content = Content.Text(""),
+                reasoningContent = "Exact thought with\n  newline and spaces.",
+                toolCalls = listOf(
+                    OpenAIToolCall(id = "call_1", function = OpenAIFunction(name = "read_file", arguments = "{}"))
+                )
+            ),
+            OpenAIMessage.Tool(content = Content.Text("contents"), toolCallId = "call_1")
+        )
+
+        val preparedOnce = prepareDeepSeekMessages(messages, isReasoner = true, hasTools = true)
+        val preparedTwice = prepareDeepSeekMessages(preparedOnce, isReasoner = true, hasTools = true)
+
+        val firstAssistant = preparedOnce.filterIsInstance<OpenAIMessage.Assistant>().single()
+        val secondAssistant = preparedTwice.filterIsInstance<OpenAIMessage.Assistant>().single()
+
+        assertThat(secondAssistant.reasoningContent)
+            .describedAs("Repeated normalization must preserve exact reasoning without duplication")
+            .isEqualTo(firstAssistant.reasoningContent)
+            .isEqualTo("Exact thought with\n  newline and spaces.")
+    }
+
+    fun test40recordedFailedResponseBodyclearsRegistryAndCallAttributesOnRepeatedRead() {
+        val response = createErrorResponse(HttpStatusCode.BadRequest)
+        HttpClientProvider.recordFailedResponseBody(response, """{"error":{"code":"invalid_request"}}""")
+
+        val firstRead = HttpClientProvider.recordedFailedResponseBody(response)
+        assertThat(firstRead).isEqualTo("""{"error":{"code":"invalid_request"}}""")
+
+        val secondRead = HttpClientProvider.recordedFailedResponseBody(response)
+        assertThat(secondRead).isNull()
+
+        // Also verify the case where the response was only captured into call attributes
+        val attributeOnlyResponse = createErrorResponse(HttpStatusCode.BadRequest)
+        attributeOnlyResponse.call.attributes.put(
+            io.ktor.util.AttributeKey("AmraiFailedResponseBody"),
+            """{"error":{"code":"from_attributes"}}"""
+        )
+        val attributeFirstRead = HttpClientProvider.recordedFailedResponseBody(attributeOnlyResponse)
+        assertThat(attributeFirstRead).isEqualTo("""{"error":{"code":"from_attributes"}}""")
+
+        val attributeSecondRead = HttpClientProvider.recordedFailedResponseBody(attributeOnlyResponse)
+        assertThat(attributeSecondRead).isNull()
+    }
 }

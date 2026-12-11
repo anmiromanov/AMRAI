@@ -9,6 +9,7 @@ import ai.koog.prompt.executor.clients.anthropic.AnthropicModels.Sonnet_4_5
 import ai.koog.prompt.executor.clients.google.GoogleClientSettings
 import ai.koog.prompt.executor.clients.google.GoogleLLMClient
 import com.intellij.openapi.components.service
+import com.amrai.agent.cache.installAnthropicPromptCache
 import com.amrai.agent.clients.*
 import com.amrai.credentials.CredentialsStore.CredentialKey
 import com.amrai.credentials.CredentialsStore.getCredential
@@ -80,7 +81,7 @@ object LLMClientFactory {
 
                 AnthropicLLMClient(
                     apiKey = apiKey,
-                    baseClient = HttpClientProvider.createHttpClient(),
+                    baseClient = HttpClientProvider.createHttpClient().installAnthropicPromptCache(),
                     settings = AnthropicClientSettings(
                         modelVersionsMap = modelVersionsMap,
                         baseUrl = baseUrl

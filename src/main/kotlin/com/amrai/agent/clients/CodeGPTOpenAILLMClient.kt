@@ -2,6 +2,10 @@ package com.amrai.agent.clients
 
 import ai.koog.prompt.executor.clients.openai.OpenAIClientSettings
 import ai.koog.prompt.executor.clients.openai.OpenAILLMClient
+import ai.koog.prompt.executor.clients.openai.models.OpenAIChatCompletionResponse
+import ai.koog.prompt.message.LLMChoice
+import com.amrai.agent.cache.PromptCacheUsage
+import com.amrai.agent.cache.withCacheUsage
 import com.amrai.codecompletions.InfillRequest
 import io.ktor.client.HttpClient
 import io.ktor.http.HttpHeaders
@@ -18,6 +22,15 @@ class CodeGPTOpenAILLMClient(
     baseClient = baseClient
 ),
     CodeCompletionCapable {
+
+    override fun processProviderChatResponse(response: OpenAIChatCompletionResponse): List<LLMChoice> {
+        val choices = super.processProviderChatResponse(response)
+        val cachedTokens = response.usage?.promptTokensDetails?.cachedTokens ?: return choices
+        val usage = PromptCacheUsage(cachedInputTokens = cachedTokens.toLong())
+        return choices.map { choice ->
+            choice.map { message -> message.copy(updatedMetaInfo = message.metaInfo.withCacheUsage(usage)) }
+        }
+    }
 
     override suspend fun getCodeCompletion(infillRequest: InfillRequest): String {
         val headers = buildMap {

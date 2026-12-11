@@ -21,7 +21,9 @@ import ai.koog.prompt.tokenizer.PromptTokenizer
 import com.intellij.openapi.project.Project
 import com.amrai.ReferencedFile
 import com.amrai.agent.AgentEvents
+import com.amrai.agent.AgentUsageEvent
 import com.amrai.agent.MessageWithContext
+import com.amrai.agent.cache.promptCacheUsage
 import com.amrai.agent.clients.CustomOpenAILLMClient
 import com.amrai.agent.credits.extractCreditsSnapshot
 import com.amrai.agent.normalizeToolArgumentsJson
@@ -31,10 +33,13 @@ import com.amrai.toolwindow.agent.AgentCreditsEvent
 import com.amrai.ui.textarea.TagProcessorFactory
 import com.amrai.ui.textarea.header.tag.TagDetails
 import com.amrai.util.file.FileUtil
+import io.github.oshai.kotlinlogging.KotlinLogging
 import java.util.*
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import com.amrai.conversations.message.Message as ChatMessage
+
+private val logger = KotlinLogging.logger { }
 
 internal interface AgentRunStrategyProvider {
     fun build(
@@ -297,7 +302,22 @@ private fun publishUsageAndCredits(
     provider: ServiceType,
     responses: List<Message.Response>,
 ) {
-    events.onTokenUsageAvailable(promptTokenCount(prompt, tokenizer, responses).toLong())
+    val cacheUsage = responses.firstNotNullOfOrNull { it.metaInfo.promptCacheUsage() }
+    if (cacheUsage != null) {
+        logger.debug {
+            "Prompt cache usage: provider=$provider " +
+                "read=${cacheUsage.cacheReadTokens} write=${cacheUsage.cacheCreationTokens} " +
+                "cached=${cacheUsage.cachedInputTokens}"
+        }
+    }
+    events.onUsageAvailable(
+        AgentUsageEvent(
+            usedTokens = promptTokenCount(prompt, tokenizer, responses).toLong(),
+            cachedInputTokens = cacheUsage?.cachedInputTokens,
+            cacheCreationTokens = cacheUsage?.cacheCreationTokens,
+            cacheReadTokens = cacheUsage?.cacheReadTokens,
+        )
+    )
     publishCreditsIfAvailable(sessionId, provider, responses, events)
 }
 
