@@ -8,7 +8,7 @@ interface ApprovalPanelFactory {
     fun create(
         project: Project,
         request: ToolApprovalRequest,
-        onApprove: (autoApproveSession: Boolean) -> Unit,
+        onApprove: (decision: ApprovalDecision) -> Unit,
         onReject: () -> Unit
     ): JPanel
 }
@@ -17,17 +17,28 @@ object DefaultApprovalPanelFactory : ApprovalPanelFactory {
     override fun create(
         project: Project,
         request: ToolApprovalRequest,
-        onApprove: (autoApproveSession: Boolean) -> Unit,
+        onApprove: (decision: ApprovalDecision) -> Unit,
         onReject: () -> Unit
-    ): JPanel = when (request.type) {
-        ToolApprovalType.BASH -> BashApprovalPanel(project, request, onApprove, onReject)
-        ToolApprovalType.WRITE -> WriteApprovalPanel(project, request, onApprove, onReject)
-        ToolApprovalType.EDIT -> EditApprovalPanel(project, request, onApprove, onReject)
-        ToolApprovalType.GENERIC -> SimpleAgentApprovalPanel(
-            request.title,
-            request.details,
-            onApprove,
-            onReject
-        )
+    ): JPanel {
+        val alwaysAllowRule =
+            ApprovalRuleFormatter.format(request.toolName, request.target, project.basePath)
+        return when (request.type) {
+            ToolApprovalType.BASH ->
+                BashApprovalPanel(project, request, alwaysAllowRule, onApprove, onReject)
+
+            ToolApprovalType.WRITE ->
+                WriteApprovalPanel(project, request, alwaysAllowRule, onApprove, onReject)
+
+            ToolApprovalType.EDIT ->
+                EditApprovalPanel(project, request, alwaysAllowRule, onApprove, onReject)
+
+            ToolApprovalType.GENERIC -> SimpleAgentApprovalPanel(
+                request.title,
+                request.details,
+                alwaysAllowRule,
+                onApprove,
+                onReject
+            )
+        }
     }
 }

@@ -15,7 +15,8 @@ import com.amrai.toolwindow.chat.editor.factory.EditorFactory as ChatEditorFacto
 class BashApprovalPanel(
     private val project: Project,
     private val request: ToolApprovalRequest,
-    private val onApprove: (autoApproveSession: Boolean) -> Unit,
+    private val alwaysAllowRule: String?,
+    private val onApprove: (decision: ApprovalDecision) -> Unit,
     private val onReject: () -> Unit
 ) : BorderLayoutPanel() {
     init {
@@ -55,13 +56,23 @@ class BashApprovalPanel(
                 }
 
                 row {
-                    link("Run") { approve(false) }.applyToComponent {
+                    link("Run") { approve(ApprovalDecision.Once) }.applyToComponent {
                         border = JBUI.Borders.emptyLeft(6)
                     }
                     text(" | ").applyToComponent {
                         foreground = JBUI.CurrentTheme.Label.disabledForeground()
                     }
-                    link("Always run for this session") { approve(true) }
+                    link("Always run for this session") { approve(ApprovalDecision.Session) }
+                    if (alwaysAllowRule != null) {
+                        text(" | ").applyToComponent {
+                            foreground = JBUI.CurrentTheme.Label.disabledForeground()
+                        }
+                        link("Always allow $alwaysAllowRule for this project") {
+                            approve(ApprovalDecision.Always(alwaysAllowRule))
+                        }.applyToComponent {
+                            toolTipText = "Always allow $alwaysAllowRule for this project"
+                        }
+                    }
                     text(" | ").applyToComponent {
                         foreground = JBUI.CurrentTheme.Label.disabledForeground()
                     }
@@ -83,8 +94,8 @@ class BashApprovalPanel(
         }
     }
 
-    private fun approve(auto: Boolean) {
-        onApprove(auto)
+    private fun approve(decision: ApprovalDecision) {
+        onApprove(decision)
         removeSelf()
     }
 

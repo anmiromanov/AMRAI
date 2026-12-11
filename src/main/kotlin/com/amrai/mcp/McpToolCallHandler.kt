@@ -8,6 +8,7 @@ import com.intellij.openapi.project.Project
 import com.amrai.agent.tools.McpTool as AgentMcpTool
 import com.amrai.completions.ChatToolCall
 import com.amrai.completions.ToolApprovalMode
+import com.amrai.toolwindow.agent.ui.approval.ApprovalDecision
 import com.amrai.toolwindow.agent.ui.approval.DefaultApprovalPanelFactory
 import com.amrai.toolwindow.agent.ui.approval.ToolApprovalRequest
 import com.amrai.toolwindow.agent.ui.approval.ToolApprovalType
@@ -150,8 +151,10 @@ class McpToolCallHandler(
                     title = "Run MCP tool '${next.toolCall.function.name ?: "unknown-function"}'",
                     details = buildApprovalDetails(actualServerName, next.parsedArguments)
                 ),
-                onApprove = { autoApprove ->
-                    resolveApproval(next, approved = true, autoApproveSession = autoApprove)
+                onApprove = { decision ->
+                    // MCP requests carry no rule context, so Always is never offered here.
+                    val autoApproveSession = decision !is ApprovalDecision.Once
+                    resolveApproval(next, approved = true, autoApproveSession = autoApproveSession)
                 },
                 onReject = {
                     resolveApproval(next, approved = false)

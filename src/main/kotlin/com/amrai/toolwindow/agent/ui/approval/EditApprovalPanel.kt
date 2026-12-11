@@ -29,7 +29,8 @@ import com.amrai.toolwindow.chat.editor.factory.EditorFactory as ChatEditorFacto
 class EditApprovalPanel(
     private val project: Project,
     private val request: ToolApprovalRequest,
-    private val onApprove: (autoApproveSession: Boolean) -> Unit,
+    private val alwaysAllowRule: String?,
+    private val onApprove: (decision: ApprovalDecision) -> Unit,
     private val onReject: () -> Unit
 ) : BorderLayoutPanel(), Disposable {
     private var diffCounts: Triple<Int, Int, Int>? = null // +ins, -del, ~changed
@@ -89,11 +90,21 @@ class EditApprovalPanel(
                 }
 
                 row {
-                    link("Accept") { approve(false) }
+                    link("Accept") { approve(ApprovalDecision.Once) }
                     label(" | ").applyToComponent {
                         foreground = JBUI.CurrentTheme.Label.disabledForeground()
                     }
-                    link("Always accept for this session") { approve(true) }
+                    link("Always accept for this session") { approve(ApprovalDecision.Session) }
+                    if (alwaysAllowRule != null) {
+                        label(" | ").applyToComponent {
+                            foreground = JBUI.CurrentTheme.Label.disabledForeground()
+                        }
+                        link("Always allow $alwaysAllowRule for this project") {
+                            approve(ApprovalDecision.Always(alwaysAllowRule))
+                        }.applyToComponent {
+                            toolTipText = "Always allow $alwaysAllowRule for this project"
+                        }
+                    }
                     label(" | ").applyToComponent {
                         foreground = JBUI.CurrentTheme.Label.disabledForeground()
                     }
@@ -166,8 +177,8 @@ class EditApprovalPanel(
         return comp
     }
 
-    private fun approve(auto: Boolean) {
-        onApprove(auto)
+    private fun approve(decision: ApprovalDecision) {
+        onApprove(decision)
         removeSelf()
     }
 

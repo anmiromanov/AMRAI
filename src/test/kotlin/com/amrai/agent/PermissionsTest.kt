@@ -7,6 +7,7 @@ import com.amrai.agent.tools.PermissionEnforcingTool
 import com.amrai.agent.tools.ReadTool
 import com.amrai.agent.tools.ToolPermissionDeniedException
 import com.amrai.agent.tools.WriteTool
+import com.amrai.settings.ProxyAISettingsService
 import com.amrai.settings.hooks.HookManager
 import com.amrai.toolwindow.agent.ui.approval.ToolApprovalRequest
 import kotlinx.coroutines.runBlocking
@@ -216,6 +217,33 @@ class PermissionsTest : IntegrationTest() {
             }
         }.isInstanceOf(ToolPermissionDeniedException::class.java)
         assertThat(approvals.get()).isZero()
+    }
+
+    fun testAlwaysAllowRuleSkipsApprovalForExactCommandOnly() {
+        writeSettings()
+        ProxyAISettingsService(project).addPermissionRule("Bash", "echo OK")
+        val approvals = AtomicInteger()
+
+        val tool = enforce(
+            BashTool(project, "test-session-id", HookManager(project))
+        ) {
+            approvals.incrementAndGet()
+            false
+        }
+
+        val allowed = runBlocking {
+            seedToolContext()
+            tool.execute(BashTool.Args(command = "echo OK", description = "echo"))
+        }
+        assertThat(allowed.exitCode).isEqualTo(0)
+        assertThat(approvals.get()).isZero()
+
+        assertThatThrownBy {
+            runBlocking {
+                tool.execute(BashTool.Args(command = "echo OTHER", description = "echo"))
+            }
+        }.isInstanceOf(ToolPermissionDeniedException::class.java)
+        assertThat(approvals.get()).isEqualTo(1)
     }
 
     private fun <A : Any, R : Any> enforce(

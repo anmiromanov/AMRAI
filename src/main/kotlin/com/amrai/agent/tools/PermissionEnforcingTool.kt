@@ -89,21 +89,27 @@ class PermissionEnforcingTool private constructor(
             ToolApprovalType.WRITE,
             "Write",
             "Path: ${args.filePath}\nBytes: ${args.content.toByteArray().size}",
-            WritePayload(args.filePath, args.content)
+            WritePayload(args.filePath, args.content),
+            toolName = delegate.name,
+            target = args.filePath
         )
 
         is EditTool.Args -> ToolApprovalRequest(
             ToolApprovalType.EDIT,
             "Edit",
             args.shortDescription,
-            EditPayload(args.filePath, args.oldString, args.newString, args.replaceAll)
+            EditPayload(args.filePath, args.oldString, args.newString, args.replaceAll),
+            toolName = delegate.name,
+            target = args.filePath
         )
 
         is BashTool.Args -> ToolApprovalRequest(
             ToolApprovalType.BASH,
             "Run shell command?",
             args.command,
-            BashPayload(args.command, args.description)
+            BashPayload(args.command, args.description),
+            toolName = delegate.name,
+            target = args.command
         )
 
         is ExecuteRunConfigurationTool.Args -> ToolApprovalRequest(
@@ -170,7 +176,9 @@ class PermissionEnforcingTool private constructor(
         else -> ToolApprovalRequest(
             ToolSpecs.approvalTypeFor(delegate.name),
             "Allow ${delegate.name}?",
-            args?.toString().orEmpty()
+            args?.toString().orEmpty(),
+            toolName = delegate.name,
+            target = delegate.name.takeIf { delegate is McpAgentToolMarker }
         )
     }
 }

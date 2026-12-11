@@ -7,6 +7,7 @@ import com.intellij.ui.components.JBTextArea
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.components.BorderLayoutPanel
 import com.amrai.Icons
+import com.amrai.toolwindow.agent.ui.approval.ApprovalDecision
 import java.awt.BorderLayout
 import java.awt.FlowLayout
 import javax.swing.BorderFactory
@@ -16,7 +17,8 @@ import javax.swing.BoxLayout
 class SimpleAgentApprovalPanel(
     title: String,
     details: String?,
-    private val onApprove: (autoApproveSession: Boolean) -> Unit,
+    private val alwaysAllowRule: String?,
+    private val onApprove: (decision: ApprovalDecision) -> Unit,
     private val onReject: () -> Unit,
 ) : BorderLayoutPanel() {
 
@@ -66,9 +68,19 @@ class SimpleAgentApprovalPanel(
             layout = FlowLayout(FlowLayout.LEFT, 0, 0)
             isOpaque = false
         }
-        actions.add(ActionLink("Accept") { approve(false) })
+        actions.add(ActionLink("Accept") { approve(ApprovalDecision.Once) })
         actions.add(JBLabel(" | ").apply { foreground = JBUI.CurrentTheme.Label.disabledForeground() })
-        actions.add(ActionLink("Always accept for this session") { approve(true) })
+        actions.add(ActionLink("Always accept for this session") { approve(ApprovalDecision.Session) })
+        if (alwaysAllowRule != null) {
+            actions.add(
+                JBLabel(" | ").apply { foreground = JBUI.CurrentTheme.Label.disabledForeground() }
+            )
+            actions.add(ActionLink("Always allow $alwaysAllowRule for this project") {
+                approve(ApprovalDecision.Always(alwaysAllowRule))
+            }.apply {
+                toolTipText = "Always allow $alwaysAllowRule for this project"
+            })
+        }
         actions.add(JBLabel(" | ").apply { foreground = JBUI.CurrentTheme.Label.disabledForeground() })
         actions.add(ActionLink("Reject") { reject() })
         content.add(actions)
@@ -76,8 +88,8 @@ class SimpleAgentApprovalPanel(
         add(content, BorderLayout.CENTER)
     }
 
-    private fun approve(auto: Boolean) {
-        onApprove(auto)
+    private fun approve(decision: ApprovalDecision) {
+        onApprove(decision)
         removeSelf()
     }
 

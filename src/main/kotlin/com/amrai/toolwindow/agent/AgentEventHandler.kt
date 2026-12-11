@@ -5,6 +5,9 @@ import ai.koog.agents.core.agent.exception.AIAgentStuckInTheNodeException
 import ai.koog.http.client.KoogHttpClientException
 import com.agentclientprotocol.model.PlanEntry
 import com.agentclientprotocol.model.PlanEntryStatus
+import com.intellij.notification.Notification
+import com.intellij.notification.NotificationType
+import com.intellij.notification.Notifications
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.runInEdt
@@ -22,6 +25,8 @@ import com.amrai.agent.rollback.RollbackService
 import com.amrai.agent.tools.*
 import com.amrai.agent.tools.ide.*
 import com.amrai.completions.ToolApprovalMode
+import com.amrai.settings.ProxyAISettingsService
+import com.amrai.settings.ToolPermissionPolicy
 import com.amrai.settings.agents.SubagentRuntimeResolver
 import com.amrai.settings.configuration.ConfigurationSettings
 import com.amrai.settings.service.ServiceType
@@ -839,14 +844,17 @@ class AgentEventHandler(
         val panel = DefaultApprovalPanelFactory.create(
             project,
             next.model,
-            onApprove = { auto ->
-                if (auto) {
-                    project.service<AgentToolWindowContentManager>()
+            onApprove = { decision ->
+                when (decision) {
+                    ApprovalDecision.Once -> Unit
+                    ApprovalDecision.Session -> project.service<AgentToolWindowContentManager>()
                         .markSessionAsAutoApproved(sessionId)
+
+                    is ApprovalDecision.Always -> saveAlwaysAllowRule(next.model, decision.rule)
                 }
 
                 logger.debug(
-                    "Approved agent approval for session=$sessionId type=${next.model.type} auto=$auto title=${next.model.title.logPreview()}"
+                    "Approved agent approval for session=$sessionId type=${next.model.type} decision=$decision title=${next.model.title.logPreview()}"
                 )
                 next.deferred.complete(true)
                 currentApproval = null
@@ -878,6 +886,37 @@ class AgentEventHandler(
         approvalContainer.isVisible = true
         approvalContainer.revalidate()
         approvalContainer.repaint()
+    }
+
+    private fun saveAlwaysAllowRule(request: ToolApprovalRequest, rule: String) {
+        val toolName = request.toolName
+        val specifier = ApprovalRuleFormatter.specifier(toolName, request.target, project.basePath)
+        if (toolName == null || specifier == null) {
+            notifyRuleNotSaved("Could not build a permission rule for $rule.")
+            return
+        }
+        val settings = project.service<ProxyAISettingsService>()
+        val denied = settings.evaluateToolPermission(
+            toolName,
+            listOfNotNull(request.target, specifier)
+        ) == ToolPermissionPolicy.Decision.DENY
+        if (denied) {
+            notifyRuleNotSaved(
+                "Permission rule $rule was not saved: an existing deny rule has priority."
+            )
+            return
+        }
+        if (!settings.addPermissionRule(toolName, specifier)) {
+            notifyRuleNotSaved("Could not save permission rule $rule. The tool was approved once.")
+        }
+    }
+
+    private fun notifyRuleNotSaved(message: String) {
+        logger.warn(message)
+        Notifications.Bus.notify(
+            Notification("amrai.notification.group", "AMRAI", message, NotificationType.WARNING),
+            project
+        )
     }
 
     private fun updateEditToolCardPreview(request: ToolApprovalRequest) {

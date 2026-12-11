@@ -21,9 +21,11 @@ import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
+import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import kotlin.io.path.inputStream
 import kotlin.io.path.notExists
@@ -84,6 +86,36 @@ class ProxyAISettingsService(private val project: Project) {
         val mode = System.getProperty("amrai.permissions.enforcement")
             ?: snapshot().settings.permissions.enforcement
         return mode.equals("legacy", ignoreCase = true)
+    }
+
+    /**
+     * Persists an allow rule. Returns false when the rule is shadowed by a deny rule
+     * or the settings file could not be written.
+     */
+    @Synchronized
+    fun addPermissionRule(toolName: String, specifier: String): Boolean {
+        val rule = "$toolName($specifier)"
+        val current = snapshot().settings
+        val denied = ToolPermissionPolicy.evaluate(
+            permissions = ToolPermissionPolicy.PermissionLists(
+                allow = current.permissions.allow,
+                ask = current.permissions.ask,
+                deny = current.permissions.deny
+            ),
+            toolName = toolName,
+            targets = permissionTargets(specifier)
+        ) == ToolPermissionPolicy.Decision.DENY
+        if (denied) {
+            logger.info("Refusing to add allow rule $rule: an existing deny rule has priority")
+            return false
+        }
+        if (rule in current.permissions.allow) return true
+        val updated = current.copy(
+            permissions = current.permissions.copy(
+                allow = (current.permissions.allow + rule).distinct()
+            )
+        )
+        return store.save(updated)
     }
 
     fun isPathIgnored(path: String): Boolean {
@@ -167,13 +199,24 @@ private class ProxyAISettingsStore(
     fun save(settings: ProxyAISettings): Boolean {
         return try {
             settingsFile.parent?.let { Files.createDirectories(it) }
+            val tempFile = settingsFile.resolveSibling("${settingsFile.fileName}.tmp")
             Files.newOutputStream(
-                settingsFile,
+                tempFile,
                 StandardOpenOption.CREATE,
                 StandardOpenOption.TRUNCATE_EXISTING,
                 StandardOpenOption.WRITE
             ).use { outputStream ->
                 json.encodeToStream(settings, outputStream)
+            }
+            try {
+                Files.move(
+                    tempFile,
+                    settingsFile,
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE
+                )
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(tempFile, settingsFile, StandardCopyOption.REPLACE_EXISTING)
             }
             true
         } catch (e: Exception) {
