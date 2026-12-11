@@ -73,6 +73,13 @@ enum class ToolName(
         aliases = setOf("Search", "ListDirectory", "Glob", "Grep", "GrepSearch"),
         displayName = "IntelliJSearch"
     ),
+    REPO_MAP(
+        id = RepoMapTool.NAME,
+        argsType = typeToken<RepoMapTool.Args>(),
+        resultType = typeToken<RepoMapTool.Result>(),
+        aliases = setOf("ProjectMap", "Outline"),
+        displayName = "RepoMap"
+    ),
     DIAGNOSTICS(
         id = DiagnosticsTool.NAME,
         argsType = typeToken<DiagnosticsTool.Args>(),

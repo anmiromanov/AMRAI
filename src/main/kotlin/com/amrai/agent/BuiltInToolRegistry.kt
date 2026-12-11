@@ -115,6 +115,14 @@ internal object BuiltInToolRegistry {
                     )
                 )
 
+                ToolName.REPO_MAP -> listOf(
+                    RepoMapTool(
+                        context.project,
+                        context.sessionId,
+                        context.hookManager
+                    )
+                )
+
                 ToolName.DIAGNOSTICS -> listOf(
                     DiagnosticsTool(
                         context.project,

@@ -9,9 +9,13 @@ import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileTypes.FileTypeManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VirtualFile
+import com.amrai.agent.outline.FileOutlineProvider
+import com.amrai.agent.outline.TokenSavingsRecorder
 import com.amrai.settings.ProxyAISettingsService
 import com.amrai.settings.hooks.HookEventType
 import com.amrai.settings.hooks.HookManager
+import com.amrai.tokens.countTokens
 import com.amrai.tokens.truncateToolResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -44,6 +48,8 @@ class ReadTool(
         This tool can read images (eg PNG, JPG, etc), PDF files, and Jupyter notebooks.
 
         - The file_path parameter must be an absolute path
+        - For large files, request mode="outline" first to see structure, then read specific sections with offset and limit
+        - mode="signatures" returns a flat signature list without bodies
         - For large files, use offset and limit to read in chunks
         - Images are returned visually for analysis
         - PDFs are processed page by page
@@ -74,7 +80,12 @@ class ReadTool(
         @property:LLMDescription(
             "The number of lines to read. Only provide if the file is too large to read at once."
         )
-        val limit: Int? = null
+        val limit: Int? = null,
+        @property:LLMDescription(
+            "Read mode: 'full' (default) reads content, 'outline' returns structure with signatures and line numbers, " +
+                "'signatures' returns a flat signature list. Use 'outline' for large files before reading bodies."
+        )
+        val mode: String? = null
     )
 
     @Serializable
@@ -87,7 +98,10 @@ class ReadTool(
             val truncated: Boolean,
             val fileType: String?,
             val startLine: Int? = null,
-            val endLine: Int? = null
+            val endLine: Int? = null,
+            val mode: String? = null,
+            val symbolCount: Int? = null,
+            val degraded: Boolean = false
         ) : Result()
 
         @Serializable
@@ -99,6 +113,7 @@ class ReadTool(
 
     override suspend fun doExecute(args: Args): Result {
         val settingsService = project.service<ProxyAISettingsService>()
+        val outlineMode = args.mode?.lowercase()?.takeIf { it == "outline" || it == "signatures" }
 
         return try {
             val path = Paths.get(args.filePath).normalize()
@@ -142,6 +157,21 @@ class ReadTool(
                                 error = "Binary files are not supported by AMRAI yet."
                             )
                         }
+
+                        outlineMode != null && virtualFile == null -> {
+                            Result.Error(
+                                filePath = args.filePath,
+                                error = "File not found: ${args.filePath}"
+                            )
+                        }
+
+                        outlineMode != null -> outlineResult(
+                            args = args,
+                            path = path,
+                            virtualFile = virtualFile!!,
+                            fileTypeName = fileType.name,
+                            mode = outlineMode
+                        )
 
                         else -> {
                             val content = readFileContent(path, virtualFile?.path)
@@ -243,8 +273,16 @@ class ReadTool(
         when (result) {
             is Result.Success -> {
                 val raw = buildString {
+                    if (result.mode != null) {
+                        appendLine("Mode: ${result.mode} (${result.symbolCount ?: result.lineCount} symbols)")
+                    }
+                    if (result.degraded) {
+                        appendLine("Note: Structure view unavailable, outline is approximate (regex fallback).")
+                    }
                     if (result.truncated) {
                         appendLine("Note: Content truncated. Use offset parameter to read more lines.")
+                    }
+                    if (result.mode != null || result.degraded || result.truncated) {
                         appendLine()
                     }
                     append(result.content)
@@ -256,6 +294,35 @@ class ReadTool(
                 ("Error reading file '${result.filePath}': ${result.error}").truncateToolResult()
             }
         }
+
+    private fun outlineResult(
+        args: Args,
+        path: Path,
+        virtualFile: VirtualFile,
+        fileTypeName: String,
+        mode: String,
+    ): Result.Success {
+        val outline = FileOutlineProvider.buildOutline(project, virtualFile)
+        val content = if (outline.nodes.isEmpty()) {
+            "No declarations found."
+        } else {
+            FileOutlineProvider.render(outline, signaturesOnly = mode == "signatures")
+        }
+        if (outline.nodes.isNotEmpty()) {
+            val fullTokens = readFileContent(path, virtualFile.path).countTokens()
+            TokenSavingsRecorder.record(args.filePath, fullTokens, content.countTokens())
+        }
+        return Result.Success(
+            filePath = args.filePath,
+            content = content,
+            lineCount = outline.symbolCount,
+            truncated = false,
+            fileType = fileTypeName,
+            mode = mode,
+            symbolCount = outline.symbolCount,
+            degraded = outline.degraded,
+        )
+    }
 
     private fun readFileContent(path: Path, virtualFilePath: String?): String {
         if (virtualFilePath != null) {
