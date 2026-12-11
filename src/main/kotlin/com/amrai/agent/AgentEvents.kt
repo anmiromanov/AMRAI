@@ -32,6 +32,7 @@ interface AgentEvents {
     fun onUsageAvailable(event: AgentUsageEvent) {
         onTokenUsageAvailable(event.usedTokens)
     }
+    fun onContextUsageUpdated(usedTokens: Long, limitTokens: Long, compressed: Boolean) {}
     fun onRuntimeOptionsUpdated() {}
     fun onSessionInfoUpdated(title: String?, updatedAt: String? = null) {}
     fun onCreditsAvailable(event: AgentCreditsEvent) {}

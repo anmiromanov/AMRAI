@@ -1,6 +1,7 @@
 package com.amrai.agent.strategy
 
 import ai.koog.agents.core.agent.config.AIAgentConfig
+import ai.koog.agents.core.agent.context.AIAgentGraphContextBase
 import ai.koog.agents.core.agent.entity.AIAgentGraphStrategy
 import ai.koog.agents.core.agent.session.AIAgentLLMWriteSession
 import ai.koog.agents.core.dsl.builder.AIAgentEdgeBuilderIntermediate
@@ -35,6 +36,7 @@ import com.amrai.ui.textarea.header.tag.TagDetails
 import com.amrai.util.file.FileUtil
 import io.github.oshai.kotlinlogging.KotlinLogging
 import java.util.*
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import com.amrai.conversations.message.Message as ChatMessage
@@ -55,11 +57,13 @@ internal interface AgentRunStrategyProvider {
 }
 
 data class HistoryCompressionConfig(
-    val isLimitExceeded: (Prompt, PromptTokenizer) -> Boolean,
-    val compressionStrategy: HistoryCompressionStrategy
+    val compressionStrategy: HistoryCompressionStrategy,
+    val budgetPlanner: TokenBudgetPlanner? = null,
 )
 
 internal const val SINGLE_RUN_NODE_CALL_LLM = "call_llm"
+
+private val NO_BUDGET_PLAN = BudgetPlan(BudgetAction.NONE, "preflight disabled")
 
 internal class SingleRunStrategyProvider : AgentRunStrategyProvider {
     @OptIn(ExperimentalAtomicApi::class)
@@ -75,14 +79,42 @@ internal class SingleRunStrategyProvider : AgentRunStrategyProvider {
     ): AIAgentGraphStrategy<MessageWithContext, String> =
         strategy<MessageWithContext, String>("single_run") {
             val planCreated = AtomicBoolean(false)
+            val planner = historyCompressionConfig.budgetPlanner
+            val preflightPlan = AtomicReference(NO_BUDGET_PLAN)
+            val toolPlan = AtomicReference(NO_BUDGET_PLAN)
+            val compressedThisRun = AtomicBoolean(false)
+
+            fun publishContextUsage(used: Long) {
+                if (planner == null) return
+                events.onContextUsageUpdated(used, planner.limit, compressedThisRun.load())
+            }
+
+            // Every LLM request passes through a budget decision first; both decisions are linear
+            // edges, so a single request can be compressed at most once.
+            val nodeCheckBudget by node<MessageWithContext, MessageWithContext>("check_budget") { message ->
+                compressedThisRun.store(false)
+                val used = if (planner == null) {
+                    0L
+                } else {
+                    val promptTokens = llm.readSession { prompt.estimatedTokens(tokenizer()) }
+                    promptTokens + tokenizer().estimateTokens(buildUserMessageText(project, message))
+                }
+                val plan = planner?.plan(used) ?: NO_BUDGET_PLAN
+                preflightPlan.set(plan)
+                if (plan.action != BudgetAction.NONE) {
+                    logger.info { "Preflight budget: used=$used limit=${planner?.limit} action=${plan.action} (${plan.reason})" }
+                }
+                publishContextUsage(used)
+                message
+            }
+
             val nodeCallLLM by node<MessageWithContext, List<Message.Response>>(
                 SINGLE_RUN_NODE_CALL_LLM
             ) { message ->
                 llm.writeSession {
-                    val initialPromptText = buildUserMessageText(project, message)
+                    appendPrompt { user(buildUserMessageText(project, message)) }
 
-                    appendPrompt { user(initialPromptText) }
-
+                    enforceToolPairInvariant()
                     requestAndPublish(
                         executor,
                         config,
@@ -90,12 +122,33 @@ internal class SingleRunStrategyProvider : AgentRunStrategyProvider {
                         events,
                         sessionId,
                         provider,
-                        stream
+                        stream,
+                        budgetPlanner = planner,
+                        compressed = compressedThisRun.load()
                     )
                 }
             }
 
             val nodeExecuteTool by nodeExecuteMultipleTools(parallelTools = true)
+
+            val nodeCheckBudgetAfterTool by node<List<ReceivedToolResult>, List<ReceivedToolResult>>(
+                "check_budget_after_tool"
+            ) { results ->
+                compressedThisRun.store(false)
+                val promptTokenizer = tokenizer()
+                val budgeted = planner?.let {
+                    truncateToolResults(results, it.toolResultBudget, promptTokenizer)
+                } ?: results
+                val used = llm.readSession { prompt.estimatedTokens(promptTokenizer) } +
+                    budgeted.sumOf { promptTokenizer.tokenCountFor(it.toMessage()).toLong() }
+                val plan = planner?.plan(used) ?: NO_BUDGET_PLAN
+                toolPlan.set(plan)
+                if (plan.action != BudgetAction.NONE) {
+                    logger.info { "Tool-loop preflight: used=$used limit=${planner?.limit} action=${plan.action} (${plan.reason})" }
+                }
+                publishContextUsage(used)
+                budgeted
+            }
 
             val nodeSendToolResult by node<List<ReceivedToolResult>, List<Message.Response>>("send_tool_results") { results ->
                 llm.writeSession {
@@ -124,6 +177,7 @@ internal class SingleRunStrategyProvider : AgentRunStrategyProvider {
                         pendingMessageQueue.clear()
                     }
 
+                    enforceToolPairInvariant()
                     requestAndPublish(
                         executor,
                         config,
@@ -131,17 +185,31 @@ internal class SingleRunStrategyProvider : AgentRunStrategyProvider {
                         events,
                         sessionId,
                         provider,
-                        stream
+                        stream,
+                        budgetPlanner = planner,
+                        compressed = compressedThisRun.load()
                     )
                 }
             }
             val nodeShowCompressionLoading by node<List<ReceivedToolResult>, List<ReceivedToolResult>>(
                 "show_compression_loading"
-            ) {
+            ) { results ->
                 events.onHistoryCompressionStateChanged(true)
-                it
+                // Append the results before compressing so the tool-call/result pairs stay intact.
+                llm.writeSession {
+                    appendPrompt { results.forEach { tool { result(it) } } }
+                }
+                results
             }
-            val nodeCompressHistory by nodeLLMCompressHistory<List<ReceivedToolResult>>(strategy = historyCompressionConfig.compressionStrategy)
+            val nodeCompressHistory by node<List<ReceivedToolResult>, List<ReceivedToolResult>>(
+                "compress_history"
+            ) { input ->
+                compressedThisRun.store(true)
+                planner?.let {
+                    compressHistoryWithFallback(historyCompressionConfig.compressionStrategy, it)
+                }
+                input
+            }
             val nodeResetCompressionLoading by node<List<ReceivedToolResult>, List<ReceivedToolResult>>(
                 "reset_compression_loading"
             ) {
@@ -152,9 +220,7 @@ internal class SingleRunStrategyProvider : AgentRunStrategyProvider {
                 "send_compressed_history"
             ) {
                 llm.writeSession {
-                    // Compression drops old reasoning and may leave tool calls without results;
-                    // DeepSeek rejects such a history with 400.
-                    sanitizeHistoryAfterCompression()
+                    enforceToolPairInvariant()
                     requestAndPublish(
                         executor,
                         config,
@@ -162,23 +228,53 @@ internal class SingleRunStrategyProvider : AgentRunStrategyProvider {
                         events,
                         sessionId,
                         provider,
-                        stream
+                        stream,
+                        budgetPlanner = planner,
+                        compressed = compressedThisRun.load()
                     )
                 }
             }
 
-            edge(nodeStart forwardTo nodeCallLLM)
+            val nodeShowCompressionLoadingBeforeCall by node<MessageWithContext, MessageWithContext>(
+                "show_compression_loading_before_call"
+            ) { input ->
+                events.onHistoryCompressionStateChanged(true)
+                input
+            }
+            val nodeCompressHistoryBeforeCall by node<MessageWithContext, MessageWithContext>(
+                "compress_history_before_call"
+            ) { input ->
+                compressedThisRun.store(true)
+                planner?.let {
+                    compressHistoryWithFallback(historyCompressionConfig.compressionStrategy, it)
+                }
+                input
+            }
+            val nodeResetCompressionLoadingBeforeCall by node<MessageWithContext, MessageWithContext>(
+                "reset_compression_loading_before_call"
+            ) { input ->
+                events.onHistoryCompressionStateChanged(false)
+                input
+            }
+
+            edge(nodeStart forwardTo nodeCheckBudget)
+            edge(nodeCheckBudget forwardTo nodeCallLLM onCondition {
+                preflightPlan.get().action == BudgetAction.NONE
+            })
+            edge(nodeCheckBudget forwardTo nodeShowCompressionLoadingBeforeCall onCondition {
+                preflightPlan.get().action != BudgetAction.NONE
+            })
+            edge(nodeShowCompressionLoadingBeforeCall forwardTo nodeCompressHistoryBeforeCall)
+            edge(nodeCompressHistoryBeforeCall forwardTo nodeResetCompressionLoadingBeforeCall)
+            edge(nodeResetCompressionLoadingBeforeCall forwardTo nodeCallLLM)
             edge(nodeCallLLM forwardTo nodeExecuteTool onMultipleToolCalls { true })
             edge(nodeCallLLM forwardTo nodeFinish onSingleAssistantResponse { true })
-            edge(nodeExecuteTool forwardTo nodeSendToolResult onCondition {
-                llm.readSession {
-                    !historyCompressionConfig.isLimitExceeded(prompt, tokenizer())
-                }
+            edge(nodeExecuteTool forwardTo nodeCheckBudgetAfterTool)
+            edge(nodeCheckBudgetAfterTool forwardTo nodeSendToolResult onCondition {
+                toolPlan.get().action == BudgetAction.NONE
             })
-            edge(nodeExecuteTool forwardTo nodeShowCompressionLoading onCondition {
-                llm.readSession {
-                    historyCompressionConfig.isLimitExceeded(prompt, tokenizer())
-                }
+            edge(nodeCheckBudgetAfterTool forwardTo nodeShowCompressionLoading onCondition {
+                toolPlan.get().action != BudgetAction.NONE
             })
             edge(nodeShowCompressionLoading forwardTo nodeCompressHistory)
             edge(nodeCompressHistory forwardTo nodeResetCompressionLoading)
@@ -188,6 +284,46 @@ internal class SingleRunStrategyProvider : AgentRunStrategyProvider {
             edge(nodeSendCompressedHistory forwardTo nodeFinish onSingleAssistantResponse { true })
             edge(nodeSendCompressedHistory forwardTo nodeExecuteTool onMultipleToolCalls { true })
         }
+}
+
+/**
+ * Compresses the history, falling back to a prefix-preserving TRIM when compression throws or does
+ * not reduce the prompt below the hard limit.
+ */
+private suspend fun AIAgentGraphContextBase.compressHistoryWithFallback(
+    strategy: HistoryCompressionStrategy,
+    planner: TokenBudgetPlanner,
+) {
+    var compressed = false
+    try {
+        llm.writeSession { replaceHistoryWithTLDR(strategy, preserveMemory = true) }
+        compressed = true
+    } catch (t: kotlinx.coroutines.CancellationException) {
+        throw t
+    } catch (t: Throwable) {
+        logger.warn(t) { "History compression failed, falling back to TRIM" }
+    }
+    if (!compressed || isOverBudget(planner)) {
+        trimHistory(planner)
+    }
+    llm.writeSession { sanitizeHistoryAfterCompression() }
+}
+
+// After compression the previous provider usage is stale, so measure the prompt itself.
+private suspend fun AIAgentGraphContextBase.isOverBudget(planner: TokenBudgetPlanner): Boolean =
+    llm.readSession { tokenizer().tokenCountFor(prompt).toLong() >= planner.effectiveLimit }
+
+private suspend fun AIAgentGraphContextBase.trimHistory(planner: TokenBudgetPlanner) {
+    llm.writeSession {
+        val promptTokenizer = tokenizer()
+        rewritePrompt { current ->
+            current.withMessages { messages ->
+                trimHistoryToBudget(messages, planner.trimTarget.toInt()) { candidate ->
+                    promptTokenizer.tokenCountFor(current.withMessages { candidate })
+                }
+            }
+        }
+    }
 }
 
 private suspend fun AIAgentLLMWriteSession.requestResponses(
@@ -228,10 +364,16 @@ private suspend fun AIAgentLLMWriteSession.requestAndPublish(
     events: AgentEvents,
     sessionId: String,
     provider: ServiceType,
-    stream: Boolean
+    stream: Boolean,
+    budgetPlanner: TokenBudgetPlanner? = null,
+    compressed: Boolean = false,
 ): List<Message.Response> {
     val response = requestResponses(stream, executor, config) { appendPrompt { message(it) } }
     publishUsageAndCredits(prompt, tokenizer, events, sessionId, provider, response)
+    if (budgetPlanner != null) {
+        val used = promptTokenCount(prompt, tokenizer, response).toLong()
+        events.onContextUsageUpdated(used, budgetPlanner.limit, compressed)
+    }
     return response
 }
 

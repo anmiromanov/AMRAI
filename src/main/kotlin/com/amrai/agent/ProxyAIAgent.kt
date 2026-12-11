@@ -12,7 +12,6 @@ import ai.koog.agents.features.tracing.writer.TraceFeatureMessageLogWriter
 import ai.koog.agents.snapshot.feature.Persistence
 import ai.koog.agents.snapshot.providers.file.JVMFilePersistenceStorageProvider
 import ai.koog.prompt.dsl.prompt
-import ai.koog.prompt.llm.LLModel
 import ai.koog.prompt.message.Message
 import ai.koog.prompt.tokenizer.Tokenizer
 import com.intellij.openapi.components.service
@@ -22,7 +21,7 @@ import com.amrai.agent.clients.shouldStream
 import com.amrai.agent.strategy.CODE_AGENT_COMPRESSION
 import com.amrai.agent.strategy.HistoryCompressionConfig
 import com.amrai.agent.strategy.SingleRunStrategyProvider
-import com.amrai.agent.strategy.buildHistoryTooBigPredicate
+import com.amrai.agent.strategy.TokenBudgetPlanner
 import com.amrai.agent.tools.McpAgentToolMarker
 import com.amrai.settings.configuration.AgentConfigurationDefaults
 import com.amrai.settings.configuration.ConfigurationSettings
@@ -109,8 +108,11 @@ object ProxyAIAgent {
                 executor,
                 pendingMessageQueue,
                 HistoryCompressionConfig(
-                    isLimitExceeded = buildHistoryTooBigPredicate(computeAvailableInput(agentModel)),
-                    compressionStrategy = CODE_AGENT_COMPRESSION
+                    compressionStrategy = CODE_AGENT_COMPRESSION,
+                    budgetPlanner = TokenBudgetPlanner(
+                        contextLength = agentModel.contextLength,
+                        maxOutputTokens = agentModel.maxOutputTokens,
+                    ),
                 ),
                 events,
                 sessionId,
@@ -355,11 +357,5 @@ object ProxyAIAgent {
         } catch (_: Throwable) {
             fallback
         }
-    }
-
-    private fun computeAvailableInput(model: LLModel): Long {
-        val contextLength = model.contextLength ?: 128_000L
-        val outputLength = model.maxOutputTokens ?: 0L
-        return (contextLength - outputLength).coerceAtLeast(1L)
     }
 }

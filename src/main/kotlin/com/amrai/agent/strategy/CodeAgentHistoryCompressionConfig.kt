@@ -3,18 +3,6 @@ package com.amrai.agent.strategy
 import ai.koog.agents.memory.feature.history.RetrieveFactsFromHistory
 import ai.koog.agents.memory.model.Concept
 import ai.koog.agents.memory.model.FactType
-import ai.koog.prompt.dsl.Prompt
-import ai.koog.prompt.tokenizer.PromptTokenizer
-
-fun buildHistoryTooBigPredicate(maxPromptTokens: Long): (Prompt, PromptTokenizer) -> Boolean =
-    { prompt, tokenizer ->
-        val tokenCount = if (prompt.latestTokenUsage == 0) {
-            tokenizer.tokenCountFor(prompt)
-        } else {
-            prompt.latestTokenUsage
-        }
-        tokenCount.toLong() >= maxPromptTokens
-    }
 
 val CODE_AGENT_COMPRESSION = RetrieveFactsFromHistory(
     Concept(

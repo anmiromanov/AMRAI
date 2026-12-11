@@ -11,6 +11,7 @@ import com.intellij.util.ui.components.BorderLayoutPanel
 import com.amrai.conversations.Conversation
 import com.amrai.toolwindow.ToolWindowInitialState
 import com.amrai.toolwindow.agent.ui.AgentCacheUsageToolbarLabel
+import com.amrai.toolwindow.agent.ui.AgentContextUsageToolbarLabel
 import com.amrai.toolwindow.agent.ui.AgentCreditsToolbarLabel
 import java.awt.CardLayout
 import java.util.*
@@ -32,6 +33,7 @@ class AgentToolWindowPanel(
     private val centerPanel = JPanel(centerLayout)
     private val creditsLabel = AgentCreditsToolbarLabel(project, ::currentSession)
     private val cacheUsageLabel = AgentCacheUsageToolbarLabel(project, ::currentSession)
+    private val contextUsageLabel = AgentContextUsageToolbarLabel(project, ::currentSession)
     private var landingPanel: AgentToolWindowTabPanel? = null
 
     init {
@@ -81,8 +83,10 @@ class AgentToolWindowPanel(
         toolbar.targetComponent = tabbedPane
         Disposer.register(this, creditsLabel)
         Disposer.register(this, cacheUsageLabel)
+        Disposer.register(this, contextUsageLabel)
         return BorderLayoutPanel()
             .addToLeft(toolbar.component)
+            .addToRight(contextUsageLabel)
             .addToRight(cacheUsageLabel)
             .addToRight(creditsLabel)
     }

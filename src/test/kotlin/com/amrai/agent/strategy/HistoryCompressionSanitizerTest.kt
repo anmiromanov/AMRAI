@@ -99,6 +99,58 @@ class HistoryCompressionSanitizerTest {
             .contains("Continue working on the task")
     }
 
+    @Test
+    fun `ensure no unanswered calls keeps complete pairs and the current user message`() {
+        val messages = listOf(
+            user("current task"),
+            Message.Tool.Call(id = "call_1", tool = "Read", content = "{}", metaInfo = response()),
+            Message.Tool.Result(id = "call_1", tool = "Read", content = "body", metaInfo = RequestMetaInfo.Empty),
+            Message.Tool.Call(id = "call_2", tool = "Read", content = "{}", metaInfo = response()),
+        )
+
+        val cleaned = ensureNoUnansweredToolCalls(messages)
+
+        assertThat(cleaned.map { it::class.simpleName })
+            .containsExactly("User", "Call", "Result")
+        assertThat((cleaned.first() as Message.User).content).isEqualTo("current task")
+    }
+
+    @Test
+    fun `ensure no unanswered calls drops partial results of a dangling call`() {
+        val messages = listOf(
+            user("task"),
+            Message.Tool.Call(id = "call_1", tool = "Read", content = "{}", metaInfo = response()),
+            Message.Tool.Call(id = "call_2", tool = "Read", content = "{}", metaInfo = response()),
+            Message.Tool.Result(id = "call_1", tool = "Read", content = "partial", metaInfo = RequestMetaInfo.Empty),
+        )
+
+        val cleaned = ensureNoUnansweredToolCalls(messages)
+
+        assertThat(cleaned.none { it is Message.Tool.Call || it is Message.Tool.Result }).isTrue()
+        assertThat(cleaned.single()).isInstanceOf(Message.User::class.java)
+    }
+
+    @Test
+    fun `trim keeps system, opening user and recent complete turns within budget`() {
+        val call = Message.Tool.Call(id = "call_1", tool = "Read", content = "{}", metaInfo = response())
+        val result = Message.Tool.Result(id = "call_1", tool = "Read", content = "body", metaInfo = RequestMetaInfo.Empty)
+        val messages = listOf(
+            Message.System("instructions", RequestMetaInfo.Empty),
+            user("initial task"),
+            user("old turn"),
+            call,
+            result,
+            user("current turn"),
+        )
+
+        val trimmed = trimHistoryToBudget(messages, maxTokens = 3) { it.size }
+
+        assertThat(trimmed.first()).isInstanceOf(Message.System::class.java)
+        assertThat((trimmed.last() as Message.User).content).isEqualTo("current turn")
+        assertThat((trimmed[1] as Message.User).content).isEqualTo("initial task")
+        assertThat(trimmed).hasSize(3)
+    }
+
     private fun user(text: String) = Message.User(text, RequestMetaInfo.Empty)
 
     private fun response() = ResponseMetaInfo.Empty

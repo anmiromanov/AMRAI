@@ -86,8 +86,8 @@ internal object AgentCompletionRunner : CompletionRunner {
                         executor = request.executor,
                         pendingMessageQueue = ArrayDeque<MessageWithContext>(),
                         historyCompressionConfig = HistoryCompressionConfig(
-                            isLimitExceeded = { _, _ -> false },
-                            compressionStrategy = CODE_AGENT_COMPRESSION
+                            compressionStrategy = CODE_AGENT_COMPRESSION,
+                            budgetPlanner = null,
                         ),
                         events = events,
                         sessionId = request.callParameters.sessionId?.toString()

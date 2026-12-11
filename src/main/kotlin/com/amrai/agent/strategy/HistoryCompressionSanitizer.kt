@@ -4,12 +4,81 @@ import ai.koog.agents.core.agent.session.AIAgentLLMWriteSession
 import ai.koog.prompt.message.ContentPart
 import ai.koog.prompt.message.Message
 import ai.koog.prompt.message.RequestMetaInfo
+import io.github.oshai.kotlinlogging.KotlinLogging
+
+private val logger = KotlinLogging.logger { }
 
 /**
  * Applies [sanitizeCompressedHistory] to the session prompt right after a history compression.
  */
 internal fun AIAgentLLMWriteSession.sanitizeHistoryAfterCompression() {
-    rewritePrompt { prompt -> prompt.withMessages(::sanitizeCompressedHistory) }
+    rewritePrompt { prompt ->
+        val cleaned = sanitizeCompressedHistory(prompt.messages)
+        logDroppedMessages(prompt.messages.size, cleaned.size, "history compression")
+        prompt.withMessages { cleaned }
+    }
+}
+
+/** Enforces the tool-call/result invariant before an LLM request. */
+internal fun AIAgentLLMWriteSession.enforceToolPairInvariant() {
+    rewritePrompt { prompt ->
+        val cleaned = ensureNoUnansweredToolCalls(prompt.messages)
+        logDroppedMessages(prompt.messages.size, cleaned.size, "tool-pair invariant")
+        prompt.withMessages { cleaned }
+    }
+}
+
+/**
+ * Drops every tool call that has no result together with its partial results, and every orphan
+ * result. Strict providers reject such a history with a 400, so it must never be sent.
+ */
+internal fun ensureNoUnansweredToolCalls(messages: List<Message>): List<Message> =
+    dropDanglingToolTurns(messages)
+
+private fun logDroppedMessages(before: Int, after: Int, reason: String) {
+    if (after != before) {
+        logger.warn { "Dropped ${before - after} dangling tool message(s) from history ($reason) before the LLM request" }
+    }
+}
+
+/**
+ * Fallback history trim used when LLM compression fails: keeps the system/instructions prefix and
+ * the opening user task, then keeps the longest recent tail (at whole-turn boundaries) that fits
+ * [maxTokens]. Tool pairs stay complete because [ensureNoUnansweredToolCalls] runs on the result.
+ */
+internal fun trimHistoryToBudget(
+    messages: List<Message>,
+    maxTokens: Int,
+    countTokens: (List<Message>) -> Int,
+): List<Message> {
+    if (messages.isEmpty() || countTokens(messages) <= maxTokens) return messages
+
+    // The user message being processed right now must survive the trim.
+    val currentUser = messages.last().takeIf { it is Message.User }
+    val history = if (currentUser != null) messages.dropLast(1) else messages
+    val tail = currentUser?.let { listOf(it) } ?: emptyList()
+
+    val prefixLength = leadingPreservedCount(history)
+    val prefix = history.take(prefixLength)
+    val body = history.drop(prefixLength)
+
+    // Cut only where a new turn can start: a user message or a fresh tool-call group.
+    for (start in 1 until body.size) {
+        val isBoundary = body[start] is Message.User ||
+            (body[start] is Message.Tool.Call && body[start - 1] !is Message.Tool.Call)
+        if (!isBoundary) continue
+        val candidate = ensureNoUnansweredToolCalls(prefix + body.drop(start) + tail)
+        if (countTokens(candidate) <= maxTokens) return candidate
+    }
+
+    return ensureNoUnansweredToolCalls(prefix + tail)
+}
+
+private fun leadingPreservedCount(messages: List<Message>): Int {
+    var index = 0
+    while (index < messages.size && messages[index] is Message.System) index++
+    if (index < messages.size && messages[index] is Message.User) index++
+    return index
 }
 
 /**
@@ -25,7 +94,7 @@ internal fun AIAgentLLMWriteSession.sanitizeHistoryAfterCompression() {
  */
 internal fun sanitizeCompressedHistory(messages: List<Message>): List<Message> {
     val collapsed = collapseCompressionSummary(messages)
-    val cleaned = dropDanglingToolTurns(collapsed)
+    val cleaned = ensureNoUnansweredToolCalls(collapsed)
     val removedTrailingTurn = collapsed.size != cleaned.size &&
         collapsed.lastOrNull() !is Message.User &&
         cleaned.lastOrNull() is Message.User

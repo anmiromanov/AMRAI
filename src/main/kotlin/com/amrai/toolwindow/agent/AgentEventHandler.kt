@@ -696,8 +696,18 @@ class AgentEventHandler(
             )
     }
 
-    override fun onRuntimeOptionsUpdated() {
-        runInEdt {
+    override fun onContextUsageUpdated(usedTokens: Long, limitTokens: Long, compressed: Boolean) {
+        project.messageBus.syncPublisher(TokenUsageListener.TOKEN_USAGE_TOPIC)
+            .onTokenUsageChanged(
+                TokenUsageEvent(
+                    sessionId = sessionId,
+                    totalTokens = usedTokens,
+                    sizeTokens = limitTokens
+                )
+            )
+    }
+
+    override fun onRuntimeOptionsUpdated() {        runInEdt {
             userInputPanel.refreshModelDependentState()
         }
     }
