@@ -2,8 +2,10 @@ package com.amrai.agent.strategy
 
 import ai.koog.prompt.llm.LLMProvider
 import ai.koog.prompt.message.Message
+import ai.koog.prompt.message.RequestMetaInfo
 import ai.koog.prompt.message.ResponseMetaInfo
 import com.amrai.agent.normalizeToolArgumentsJson
+import com.amrai.agent.tools.ReadTool
 import org.assertj.core.api.Assertions.assertThat
 import kotlin.test.Test
 
@@ -102,4 +104,73 @@ class SingleRunStrategyProviderTest {
 
         assertThat(actual).isEqualTo("""{"file_path":"/tmp/fixture.txt"}""")
     }
+
+    @Test
+    fun `file content is detected in a prior user attachment with the same path`() {
+        val content = longContent()
+        val history = listOf(
+            Message.User("```kt:/tmp/Fixture.kt\n$content\n```", RequestMetaInfo.Empty)
+        )
+
+        assertThat(isFileContentInHistory(history, content, "/tmp/Fixture.kt")).isTrue()
+    }
+
+    @Test
+    fun `file content is not matched when the path differs`() {
+        val content = longContent()
+        val history = listOf(
+            Message.User("```kt:/tmp/Other.kt\n$content\n```", RequestMetaInfo.Empty)
+        )
+
+        assertThat(isFileContentInHistory(history, content, "/tmp/Fixture.kt")).isFalse()
+    }
+
+    @Test
+    fun `file content is detected in a full read tool result`() {
+        val content = longContent()
+        val numbered = content.lines()
+            .mapIndexed { index, line -> "${index + 1}\t$line" }
+            .joinToString("\n")
+        val history = listOf(
+            Message.Tool.Result(
+                id = "read-1",
+                tool = ReadTool.NAME,
+                content = numbered,
+                metaInfo = RequestMetaInfo.Empty
+            )
+        )
+
+        assertThat(isFileContentInHistory(history, content, "/tmp/Fixture.kt")).isTrue()
+    }
+
+    @Test
+    fun `changed file content is not matched against stale history`() {
+        val oldContent = longContent()
+        val newContent = longContent() + "\nclass Added"
+        val history = listOf(
+            Message.User("```kt:/tmp/Fixture.kt\n$oldContent\n```", RequestMetaInfo.Empty)
+        )
+
+        assertThat(isFileContentInHistory(history, newContent, "/tmp/Fixture.kt")).isFalse()
+    }
+
+    @Test
+    fun `small file is deduplicated via its exact context block`() {
+        val content = "fun a() = 1"
+        val history = listOf(
+            Message.User("```kt:/tmp/A.kt\n$content\n```", RequestMetaInfo.Empty)
+        )
+
+        assertThat(isFileContentInHistory(history, content, "/tmp/A.kt")).isTrue()
+    }
+
+    @Test
+    fun `blank content is never deduplicated`() {
+        val history = listOf(Message.User("```kt:/tmp/Empty.kt\n\n```", RequestMetaInfo.Empty))
+
+        assertThat(isFileContentInHistory(history, "", "/tmp/Empty.kt")).isFalse()
+    }
+
+    private fun longContent(): String =
+        (1..20).joinToString("\n") { "line $it: example payload for dedup" }
 }

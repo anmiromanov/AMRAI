@@ -8,12 +8,9 @@ import com.amrai.settings.service.ServiceType
 import com.amrai.settings.skills.SkillDiscoveryService
 import com.amrai.settings.skills.SkillPromptFormatter
 import com.amrai.util.file.FileUtil
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 
 internal object AgentSystemPrompts {
     private const val WORKING_DIRECTORY_TOKEN = "{{WORKING_DIRECTORY}}"
-    private const val CURRENT_DATE_TOKEN = "{{CURRENT_DATE}}"
 
     private const val OPENAI_KEY = "openai"
     private const val GEMINI_KEY = "gemini"
@@ -84,10 +81,7 @@ then produce a concrete step-by-step plan with file references and risks."""
 
     private fun renderPrompt(key: String, projectPath: String?): String {
         val workingDirectory = projectPath ?: "unknown"
-        val currentDate = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
-        return getPrompt(key)
-            .replace(WORKING_DIRECTORY_TOKEN, workingDirectory)
-            .replace(CURRENT_DATE_TOKEN, currentDate)
+        return getPrompt(key).replace(WORKING_DIRECTORY_TOKEN, workingDirectory)
     }
 
     private fun getPrompt(key: String): String {

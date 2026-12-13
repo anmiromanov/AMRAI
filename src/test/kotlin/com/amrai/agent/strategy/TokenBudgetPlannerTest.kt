@@ -11,7 +11,11 @@ import kotlin.time.Clock
 class TokenBudgetPlannerTest {
 
     // limit = 1000 - 200 = 800, soft limit = 640
-    private val planner = TokenBudgetPlanner(contextLength = 1_000, maxOutputTokens = 200)
+    private val planner = TokenBudgetPlanner(
+        contextLength = 1_000,
+        maxOutputTokens = 200,
+        softLimitRatio = 0.8,
+    )
 
     @Test
     fun `below soft limit requires no action`() {
@@ -43,6 +47,37 @@ class TokenBudgetPlannerTest {
     fun `defaults to 128k context when model is unknown`() {
         val default = TokenBudgetPlanner(contextLength = null, maxOutputTokens = null)
         assertThat(default.limit).isEqualTo(128_000)
+    }
+
+    @Test
+    fun `defaults to compressing at 60 percent of the budget`() {
+        val default = TokenBudgetPlanner(contextLength = 1_000, maxOutputTokens = 200)
+        assertThat(default.softLimit).isEqualTo(480)
+        assertThat(default.plan(479).action).isEqualTo(BudgetAction.NONE)
+        assertThat(default.plan(480).action).isEqualTo(BudgetAction.COMPRESS)
+    }
+
+    @Test
+    fun `absolute cap lowers the soft limit`() {
+        val capped = TokenBudgetPlanner(
+            contextLength = 1_000,
+            maxOutputTokens = 200,
+            softLimitRatio = 0.8,
+            maxContextTokensBeforeCompression = 500,
+        )
+        assertThat(capped.softLimit).isEqualTo(500)
+        assertThat(capped.plan(500).action).isEqualTo(BudgetAction.COMPRESS)
+    }
+
+    @Test
+    fun `non-positive cap is ignored`() {
+        val uncapped = TokenBudgetPlanner(
+            contextLength = 1_000,
+            maxOutputTokens = 200,
+            softLimitRatio = 0.8,
+            maxContextTokensBeforeCompression = 0,
+        )
+        assertThat(uncapped.softLimit).isEqualTo(640)
     }
 
     @Test

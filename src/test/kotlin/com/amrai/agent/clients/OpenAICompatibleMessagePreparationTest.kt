@@ -100,4 +100,24 @@ class OpenAICompatibleMessagePreparationTest : IntegrationTest() {
         assertThat(isDeepSeekReasonerModel("deepseek-flash")).isTrue()
         assertThat(isDeepSeekReasonerModel("deepseek-v4-pro")).isTrue()
     }
+
+    fun test07dropsReasoningOnlyBeforeTheLastUserTurn() {
+        val messages = listOf(
+            user("first"),
+            OpenAIMessage.Assistant(content = Content.Text("done"), reasoningContent = "old thought"),
+            user("second"),
+            OpenAIMessage.Assistant(
+                content = null,
+                reasoningContent = "current thought",
+                toolCalls = listOf(
+                    OpenAIToolCall(id = "call_1", function = OpenAIFunction(name = "read_file", arguments = "{}"))
+                )
+            )
+        )
+
+        val assistants = messages.clearCompletedTurnReasoning().filterIsInstance<OpenAIMessage.Assistant>()
+
+        assertThat(assistants[0].reasoningContent).isNull()
+        assertThat(assistants[1].reasoningContent).isEqualTo("current thought")
+    }
 }

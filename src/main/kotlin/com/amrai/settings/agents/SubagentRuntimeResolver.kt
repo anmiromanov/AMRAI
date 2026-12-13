@@ -3,7 +3,9 @@ package com.amrai.settings.agents
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import com.amrai.agent.AgentType
+import com.amrai.agent.clients.isDeepSeekReasonerModel
 import com.amrai.agent.external.ExternalAcpAgents
+import com.amrai.agent.strategy.DEEPSEEK_CHAT_MODEL
 import com.amrai.settings.ProxyAISubagent
 import com.amrai.settings.ProxyAISettingsService
 import com.amrai.settings.models.ModelSelection
@@ -63,6 +65,7 @@ object SubagentRuntimeResolver {
         val provider = configuredSubagent?.provider ?: parentSelection.provider
         val configuredProvider = configuredSubagent?.provider
         val configuredModel = configuredSubagent?.model
+        val hasConfiguredTarget = configuredProvider != null && !configuredModel.isNullOrBlank()
         val baseSelection = when {
             configuredProvider != null && !configuredModel.isNullOrBlank() ->
                 resolveNativeSelection(
@@ -79,7 +82,16 @@ object SubagentRuntimeResolver {
             ?.let { overrideCode ->
                 resolveNativeSelection(modelSettings, provider, overrideCode)
             }
-            ?: baseSelection
+            ?: if (hasConfiguredTarget) {
+                baseSelection
+            } else {
+                explorerDefaultSelection(
+                    configuredSubagent,
+                    provider,
+                    baseSelection,
+                    modelSettings
+                ) ?: baseSelection
+            }
 
         return ResolvedSubagentRuntime.Native(
             provider = provider,
@@ -173,5 +185,39 @@ object SubagentRuntimeResolver {
             ?: throw IllegalArgumentException(
                 "Unknown model '$modelCode' for provider ${provider.label}."
             )
+    }
+
+    /**
+     * Default cheap model for the read-only Explorer when the user did not pin its own model.
+     * DeepSeek reasoning parents fall back to `deepseek-chat`; custom OpenAI endpoints use the
+     * configured auxiliary (history-compression) model when it differs from the parent model.
+     */
+    private fun explorerDefaultSelection(
+        subagent: ProxyAISubagent?,
+        provider: ServiceType,
+        parentSelection: ModelSelection,
+        modelSettings: ModelSettings,
+    ): ModelSelection? {
+        if (subagent?.id != SubagentDefaults.EXPLORER_ID) return null
+        return when (provider) {
+            ServiceType.DEEPSEEK ->
+                if (!isDeepSeekReasonerModel(parentSelection.modelId)) {
+                    null
+                } else {
+                    parentSelection.copy(
+                        llmModel = parentSelection.llmModel.copy(id = DEEPSEEK_CHAT_MODEL),
+                        displayName = DEEPSEEK_CHAT_MODEL,
+                    )
+                }
+
+            ServiceType.CUSTOM_OPENAI ->
+                modelSettings.getHistoryCompressionModel()
+                    ?.takeIf {
+                        it != parentSelection.selectionId && it != parentSelection.modelId
+                    }
+                    ?.let { modelSettings.findModel(ServiceType.CUSTOM_OPENAI, it) }
+
+            else -> null
+        }
     }
 }

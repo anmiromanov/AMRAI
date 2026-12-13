@@ -8,6 +8,12 @@ import com.amrai.settings.service.ServiceType
 class ModelSettingsState : BaseState() {
     var modelSelections by map<String, ModelDetailsState>()
 
+    /**
+     * Optional cheap model id on the agent's provider. Used to summarize history and as the
+     * Explorer subagent default when it is set.
+     */
+    var historyCompressionModel by string()
+
     init {
         if (modelSelections.isEmpty()) {
             initializeDefaults()

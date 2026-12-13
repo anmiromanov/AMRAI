@@ -27,7 +27,8 @@ fun CustomServiceChatCompletionSettingsState.mapToData(): CustomServiceChatCompl
     CustomServiceChatCompletionSettingsData(
         url = url ?: "",
         headers = headers,
-        body = body
+        body = body,
+        enablePromptCacheControl = enablePromptCacheControl
     )
 
 fun CustomServiceCodeCompletionSettingsState.mapToData(): CustomServiceCodeCompletionSettingsData =

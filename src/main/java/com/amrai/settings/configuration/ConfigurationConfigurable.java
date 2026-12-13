@@ -5,6 +5,8 @@ import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.options.Configurable;
 import com.intellij.openapi.util.Disposer;
 import com.amrai.CodeGPTBundle;
+import com.amrai.settings.models.ModelSettings;
+import java.util.Objects;
 import javax.swing.JComponent;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.Nullable;
@@ -32,7 +34,10 @@ public class ConfigurationConfigurable implements Configurable {
 
   @Override
   public boolean isModified() {
-    return !component.getCurrentFormState().equals(ConfigurationSettings.getState());
+    var storedCompressionModel = ApplicationManager.getApplication()
+        .getService(ModelSettings.class).getHistoryCompressionModel();
+    return !component.getCurrentFormState().equals(ConfigurationSettings.getState())
+        || !Objects.equals(component.getHistoryCompressionModel(), storedCompressionModel);
   }
 
   @Override
@@ -40,6 +45,8 @@ public class ConfigurationConfigurable implements Configurable {
     var application = ApplicationManager.getApplication();
     var state = component.getCurrentFormState();
     application.getService(ConfigurationSettings.class).loadState(state);
+    application.getService(ModelSettings.class)
+        .setHistoryCompressionModel(component.getHistoryCompressionModel());
     application.getMessageBus()
         .syncPublisher(ConfigurationStateListener.Companion.getTOPIC())
         .onConfigurationChanged(state);

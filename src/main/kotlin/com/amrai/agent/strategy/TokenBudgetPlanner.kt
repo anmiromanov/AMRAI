@@ -16,20 +16,29 @@ enum class BudgetAction { NONE, COMPRESS, TRIM }
 
 data class BudgetPlan(val action: BudgetAction, val reason: String = "")
 
+/** Compress once the prompt reaches 60% of the input budget. */
+internal const val DEFAULT_SOFT_LIMIT_RATIO = 0.6
+
 /**
  * Decides whether a prompt fits the model context before it is sent.
  *
  * [limit] is the input budget: the model context length minus the reserved output tokens.
- * The planner compresses above [softLimit] and trims as a fallback for compression.
+ * The planner compresses above [softLimit] — a fraction of the budget or the absolute
+ * [maxContextTokensBeforeCompression] ceiling, whichever is lower — and trims as a fallback.
  */
 class TokenBudgetPlanner(
     contextLength: Long?,
     maxOutputTokens: Long?,
     private val safetyMargin: Double = 0.05,
-    private val softLimitRatio: Double = 0.8,
+    softLimitRatio: Double = DEFAULT_SOFT_LIMIT_RATIO,
+    maxContextTokensBeforeCompression: Long? = null,
 ) {
     val limit: Long = ((contextLength ?: 128_000L) - (maxOutputTokens ?: 0L)).coerceAtLeast(1L)
     val softLimit: Long = (limit * softLimitRatio).toLong()
+        .let { ratioLimit ->
+            maxContextTokensBeforeCompression?.takeIf { it > 0 }?.let { minOf(ratioLimit, it) } ?: ratioLimit
+        }
+        .coerceAtLeast(1L)
     val effectiveLimit: Long = (limit * (1 - safetyMargin)).toLong().coerceAtLeast(1L)
     val trimTarget: Long = softLimit
 

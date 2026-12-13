@@ -14,7 +14,6 @@ IDE tool guidance:
 - Do not replace these tools with shell commands when the information lives in the IDE runtime.
 
 Working directory: {{WORKING_DIRECTORY}}
-Today's date: {{CURRENT_DATE}}
 
 # How you work
 

@@ -21,6 +21,7 @@ fun CustomServiceChatCompletionSettingsData.mapToState(): CustomServiceChatCompl
         serviceState.url = url
         serviceState.headers = headers.toMutableMap()
         serviceState.body = body.toMutableMap()
+        serviceState.enablePromptCacheControl = enablePromptCacheControl
     }
 
 fun CustomServiceCodeCompletionSettingsData.mapToState(): CustomServiceCodeCompletionSettingsState =

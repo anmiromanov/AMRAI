@@ -7,11 +7,15 @@ import kotlin.test.Test
 class PromptCacheCapabilitiesTest {
 
     @Test
-    fun `explicit cache breakpoints are enabled only for anthropic`() {
-        assertThat(capabilitiesFor(ServiceType.ANTHROPIC).explicitBreakpoints).isTrue()
+    fun `explicit cache breakpoints are enabled for anthropic and custom openai routers`() {
+        listOf(ServiceType.ANTHROPIC, ServiceType.CUSTOM_OPENAI).forEach { provider ->
+            assertThat(capabilitiesFor(provider).explicitBreakpoints)
+                .`as`("explicit breakpoints for %s", provider)
+                .isTrue()
+        }
 
         ServiceType.values()
-            .filter { it != ServiceType.ANTHROPIC }
+            .filter { it != ServiceType.ANTHROPIC && it != ServiceType.CUSTOM_OPENAI }
             .forEach { provider ->
                 assertThat(capabilitiesFor(provider).explicitBreakpoints)
                     .`as`("explicit breakpoints for %s", provider)

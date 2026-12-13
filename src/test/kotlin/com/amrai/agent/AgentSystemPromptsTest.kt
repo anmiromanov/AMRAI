@@ -3,6 +3,7 @@ package com.amrai.agent
 import com.amrai.settings.service.ServiceType
 import org.assertj.core.api.Assertions.assertThat
 import testsupport.IntegrationTest
+import java.time.LocalDate
 
 class AgentSystemPromptsTest : IntegrationTest() {
 
@@ -34,5 +35,17 @@ class AgentSystemPromptsTest : IntegrationTest() {
             .contains("# Plan Mode")
             .contains("You are in read-only plan mode")
             .startsWith(regular.substringBefore("# Plan Mode").trimEnd().take(64))
+    }
+
+    fun testSystemPromptDoesNotDependOnCalendarDate() {
+        val today = LocalDate.now().toString()
+        listOf(ServiceType.OPENAI, ServiceType.DEEPSEEK, ServiceType.ANTHROPIC, ServiceType.GOOGLE)
+            .forEach { provider ->
+                val prompt = AgentSystemPrompts.createSystemPrompt(project, provider, null)
+                assertThat(prompt)
+                    .describedAs("${provider.name} system prompt must stay stable across days")
+                    .doesNotContain(today)
+                    .doesNotContain("{{CURRENT_DATE}}")
+            }
     }
 }

@@ -65,6 +65,22 @@ class AgentUsageEventTest {
     }
 
     @Test
+    fun `parses anthropic cache read and creation tokens from router usage`() {
+        val usage = decodeUsage(
+            """
+            {"prompt_tokens":1200,"completion_tokens":80,"total_tokens":1280,
+             "cache_read_input_tokens":800,"cache_creation_input_tokens":100}
+            """
+        )
+
+        val cache = requireNotNull(usage.toMetaInfo(Clock.System).promptCacheUsage())
+
+        assertThat(cache.cacheReadTokens).isEqualTo(800L)
+        assertThat(cache.cacheCreationTokens).isEqualTo(100L)
+        assertThat(cache.cachedInputTokens).isNull()
+    }
+
+    @Test
     fun `fixtures without cache fields produce no cache usage`() {
         val usage = decodeUsage("""{"prompt_tokens":100,"completion_tokens":5,"total_tokens":105}""")
 

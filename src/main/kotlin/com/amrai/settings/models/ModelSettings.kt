@@ -125,6 +125,13 @@ class ModelSettings : SimplePersistentStateComponent<ModelSettingsState>(ModelSe
         return getModelSelectionForFeature(FeatureType.AGENT).llmModel
     }
 
+    fun getHistoryCompressionModel(): String? =
+        state.historyCompressionModel?.takeIf { it.isNotBlank() }
+
+    fun setHistoryCompressionModel(modelId: String?) {
+        state.historyCompressionModel = modelId?.trim()?.takeIf { it.isNotEmpty() } ?: ""
+    }
+
     fun getModelSelectionForFeature(featureType: FeatureType): ModelSelection {
         val modelDetailsState = state.getModelSelection(featureType)
         if (modelDetailsState?.model != null && modelDetailsState.provider != null) {

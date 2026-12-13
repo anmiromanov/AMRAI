@@ -60,8 +60,9 @@ import kotlin.time.Clock
  * Koog's OpenAI-compatible base and adds the behaviour the plugin relies on:
  * - `reasoning_content` stream deltas are emitted as reasoning [StreamFrame]s (Koog drops them);
  * - DeepSeek thinking controls (`thinking` / `reasoning_effort`) are injected into every request;
- * - assistant turns keep their `reasoning_content` when passed back in a tool loop, which DeepSeek
- *   requires whenever `tools` are present (otherwise the API answers with HTTP 400);
+ * - assistant turns keep their `reasoning_content` inside the current tool loop, which DeepSeek
+ *   requires whenever `tools` are present (otherwise the API answers with HTTP 400), while
+ *   completed turns drop it to save tokens and keep the prefix cache stable;
  * - FIM code completion through the beta `/beta/completions` endpoint.
  *
  * Streaming uses [ReasoningAwareStreamResponse]: the shared `json` applies
@@ -202,8 +203,8 @@ class CodeGPTDeepSeekLLMClient private constructor(
         stream: Boolean,
         reasoningEffortLevel: ReasoningEffortLevel,
     ): String {
-        // DeepSeek requires a strictly alternating history and wants reasoning_content returned
-        // for every assistant turn when tools are present.
+        // DeepSeek requires a strictly alternating history and wants reasoning_content only inside
+        // the active tool loop; prepareDeepSeekMessages drops it from completed turns.
         val thinkingModel = isDeepSeekReasonerModel(model.id)
         val preparedMessages = prepareDeepSeekMessages(
             messages = messages,

@@ -32,6 +32,7 @@ import ai.koog.prompt.llm.LLMProvider
 import ai.koog.prompt.llm.LLModel
 import ai.koog.prompt.message.Message
 import ai.koog.prompt.params.LLMParams
+import ai.koog.prompt.tokenizer.PromptTokenizer
 import ai.koog.prompt.tokenizer.Tokenizer
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
@@ -39,6 +40,12 @@ import com.amrai.EncodingManager
 import com.amrai.agent.clients.CustomOpenAILLMClient
 import com.amrai.agent.clients.RetryingPromptExecutor
 import com.amrai.agent.credits.extractCreditsSnapshot
+import com.amrai.agent.strategy.BudgetAction
+import com.amrai.agent.strategy.DEFAULT_SOFT_LIMIT_RATIO
+import com.amrai.agent.strategy.TokenBudgetPlanner
+import com.amrai.agent.strategy.enforceToolPairInvariant
+import com.amrai.agent.strategy.trimHistoryToBudget
+import com.amrai.agent.strategy.truncateToolResults
 import com.amrai.settings.configuration.AgentConfigurationDefaults
 import com.amrai.settings.configuration.ConfigurationSettings
 import com.amrai.settings.configuration.ReasoningEffortDefaults
@@ -54,7 +61,6 @@ import com.amrai.settings.skills.SkillDiscoveryService
 import com.amrai.settings.skills.SkillPromptFormatter
 import com.amrai.toolwindow.agent.AgentCreditsEvent
 import com.amrai.toolwindow.agent.ui.approval.ToolApprovalRequest
-import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration.Companion.seconds
 
@@ -176,7 +182,7 @@ object AgentFactory {
 
         return AIAgent.Companion(
             promptExecutor = executor,
-            strategy = singleRunWithParallelAbility(executor, tokenCounter),
+            strategy = singleRunWithParallelAbility(executor, agentModel, tokenCounter),
             agentConfig = AIAgentConfig(
                 prompt = prompt("manual-agent") {
                     system(
@@ -203,7 +209,7 @@ object AgentFactory {
                         override fun countTokens(text: String): Int =
                             EncodingManager.getInstance().countTokens(text)
                     }
-                    enableCaching = false
+                    enableCaching = true
                 }
             }
         )
@@ -348,7 +354,7 @@ object AgentFactory {
         val selectedTools = toolOverrides ?: ToolName.entries.toSet()
         return AIAgent.Companion(
             promptExecutor = executor,
-            strategy = singleRunWithParallelAbility(executor, tokenCounter),
+            strategy = singleRunWithParallelAbility(executor, agentModel, tokenCounter),
             agentConfig = AIAgentConfig(
                 prompt = prompt("general-agent") {
                     system(
@@ -403,14 +409,13 @@ object AgentFactory {
             ),
             installFeatures = {
                 installFeatures()
-                install(MessageTokenizer) {
+                 install(MessageTokenizer) {
                     tokenizer = object : Tokenizer {
                         override fun countTokens(text: String): Int =
                             EncodingManager.getInstance().countTokens(text)
                     }
-                    enableCaching = false
-                }
-            }
+                    enableCaching = true
+                }            }
         )
     }
 
@@ -431,7 +436,7 @@ object AgentFactory {
         val selectedTools = toolOverrides ?: defaultTools
         return AIAgent.Companion(
             promptExecutor = executor,
-            strategy = singleRunWithParallelAbility(executor, tokenCounter),
+            strategy = singleRunWithParallelAbility(executor, agentModel, tokenCounter),
             agentConfig = AIAgentConfig(
                 prompt = prompt(promptName) {
                     system(systemPrompt)
@@ -449,14 +454,13 @@ object AgentFactory {
             ),
             installFeatures = {
                 installFeatures()
-                install(MessageTokenizer) {
+                  install(MessageTokenizer) {
                     tokenizer = object : Tokenizer {
                         override fun countTokens(text: String): Int =
                             EncodingManager.getInstance().countTokens(text)
                     }
-                    enableCaching = false
-                }
-            }
+                    enableCaching = true
+                }           }
         )
     }
 
@@ -553,37 +557,40 @@ object AgentFactory {
 
     private fun singleRunWithParallelAbility(
         executor: PromptExecutor,
+        agentModel: LLModel,
         tokenCounter: AtomicLong?
     ) = strategy<String, String>("subagent_single_run_sequential") {
+        val planner = tokenBudgetPlanner(agentModel)
         val nodeCallLLM by node<String, List<Message.Response>> { input ->
             llm.writeSession {
                 appendPrompt { user(input) }
-                tokenCounter?.addAndGet(tokenizer().tokenCountFor(prompt).toLong())
-                val responses =
-                    requestResponses(
-                        executor,
-                        config,
-                        { appendPrompt { message(it) } },
-                        tokenCounter
-                    )
-                responses
+                trimToBudgetIfNeeded(planner, tokenizer())
+                requestResponses(
+                    executor,
+                    config,
+                    { appendPrompt { message(it) } },
+                    tokenCounter,
+                    tokenizer(),
+                )
             }
         }
         val nodeExecuteTool by nodeExecuteMultipleTools(parallelTools = true)
         val nodeSendToolResult by node<List<ReceivedToolResult>, List<Message.Response>> { results ->
             llm.writeSession {
+                val promptTokenizer = tokenizer()
+                val budgetedResults =
+                    truncateToolResults(results, planner.toolResultBudget, promptTokenizer)
                 appendPrompt {
-                    results.forEach { tool { result(it) } }
+                    budgetedResults.forEach { tool { result(it) } }
                 }
-                tokenCounter?.addAndGet(tokenizer().tokenCountFor(prompt).toLong())
-                val responses =
-                    requestResponses(
-                        executor,
-                        config,
-                        { appendPrompt { message(it) } },
-                        tokenCounter
-                    )
-                responses
+                trimToBudgetIfNeeded(planner, promptTokenizer)
+                requestResponses(
+                    executor,
+                    config,
+                    { appendPrompt { message(it) } },
+                    tokenCounter,
+                    promptTokenizer,
+                )
             }
         }
 
@@ -606,17 +613,54 @@ object AgentFactory {
         )
     }
 
+    private fun tokenBudgetPlanner(agentModel: LLModel): TokenBudgetPlanner {
+        val configuration = runCatching { ConfigurationSettings.getState() }.getOrNull()
+        return TokenBudgetPlanner(
+            contextLength = agentModel.contextLength,
+            maxOutputTokens = agentModel.maxOutputTokens,
+            softLimitRatio = configuration?.getHistoryCompressionSoftLimitRatio()
+                ?: DEFAULT_SOFT_LIMIT_RATIO,
+            maxContextTokensBeforeCompression =
+                configuration?.getMaxContextTokensBeforeCompressionOrNull(),
+        )
+    }
+
+    /** Keeps a subagent request inside the model window, trimming history above the soft limit. */
+    private fun AIAgentLLMWriteSession.trimToBudgetIfNeeded(
+        planner: TokenBudgetPlanner,
+        promptTokenizer: PromptTokenizer,
+    ) {
+        val used = promptTokenizer.tokenCountFor(prompt).toLong()
+        if (planner.plan(used).action == BudgetAction.NONE) return
+        rewritePrompt { current ->
+            current.withMessages { messages ->
+                trimHistoryToBudget(messages, planner.trimTarget.toInt()) { candidate ->
+                    promptTokenizer.tokenCountFor(current.withMessages { candidate })
+                }
+            }
+        }
+        enforceToolPairInvariant()
+    }
+
     private suspend fun AIAgentLLMWriteSession.requestResponses(
         executor: PromptExecutor,
         config: AIAgentConfig,
         appendResponse: (Message.Response) -> Unit,
-        tokenCounter: AtomicLong?
+        tokenCounter: AtomicLong?,
+        promptTokenizer: PromptTokenizer,
     ): List<Message.Response> {
-        val preparedPrompt = config.missingToolsConversionStrategy.convertPrompt(prompt, tools)
+        val requestPrompt = prompt
+        val preparedPrompt = config.missingToolsConversionStrategy.convertPrompt(requestPrompt, tools)
         val responses = executor.execute(preparedPrompt, model, tools)
         val appendableResponses = appendableResponses(responses, model.provider)
         appendableResponses.forEach(appendResponse)
-        tokenCounter?.addAndGet(countResponseTokens(appendableResponses))
+        tokenCounter?.addAndGet(
+            requestTokensUsed(
+                responses = responses,
+                promptTokenEstimate = { promptTokenizer.tokenCountFor(requestPrompt).toLong() },
+                outputTokenEstimate = { countResponseTokens(appendableResponses) },
+            )
+        )
         return appendableResponses
     }
 
@@ -657,17 +701,30 @@ object AgentFactory {
         }
     }
 
+    /** Provider-reported usage wins; the local tokenizer is only a fallback. */
+    internal fun requestTokensUsed(
+        responses: List<Message.Response>,
+        promptTokenEstimate: () -> Long,
+        outputTokenEstimate: () -> Long,
+    ): Long {
+        responses.firstNotNullOfOrNull { it.metaInfo.totalTokensCount?.takeIf { count -> count > 0 } }
+            ?.let { return it.toLong() }
+        val inputTokens = responses
+            .firstNotNullOfOrNull { it.metaInfo.inputTokensCount?.takeIf { count -> count > 0 } }
+            ?.toLong()
+            ?: promptTokenEstimate()
+        return inputTokens + outputTokenEstimate()
+    }
+
     private fun getEnvironmentInfo(project: Project): String {
         val osName = System.getProperty("os.name") ?: "Unknown"
         val osVersion = System.getProperty("os.version") ?: "Unknown"
-        val currentDate = LocalDate.now()
 
         return """
             <environment>
             Working Directory: ${project.basePath}
             Platform: $osName
             OS Version: $osVersion
-            Current Date: $currentDate
             </environment>
         """.trimIndent()
     }

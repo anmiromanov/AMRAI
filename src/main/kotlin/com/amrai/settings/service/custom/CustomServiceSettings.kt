@@ -183,6 +183,7 @@ class CustomServiceSettingsState : BaseState() {
 class CustomServiceChatCompletionSettingsState : BaseState() {
     var url by string(CustomServiceChatCompletionTemplate.OPENAI.url)
     var headers by map<String, String>()
+    var enablePromptCacheControl by property(false)
 
     @get:OptionTag(converter = MapConverter::class)
     var body by map<String, Any>()

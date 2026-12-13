@@ -18,8 +18,9 @@ private val sanitizerLogger = Logger.getInstance("AMRAI.OpenAICompatibleMessageP
  * [CodeGPTDeepSeekLLMClient] so both clients serialize an identical, provider-valid history.
  *
  * The order matters: consecutive turns are merged first, reasoning is then re-attached to the tool
- * call it belongs to, unpaired tool calls/results are dropped, and finally every assistant turn
- * gains an explicit (possibly empty) `reasoning_content` when the thinking model is given tools.
+ * call it belongs to, unpaired tool calls/results are dropped, every assistant turn gains an
+ * explicit (possibly empty) `reasoning_content` when the thinking model is given tools, and
+ * finally reasoning is stripped from completed turns.
  */
 internal fun prepareDeepSeekMessages(
     messages: List<OpenAIMessage>,
@@ -34,6 +35,7 @@ internal fun prepareDeepSeekMessages(
         .withAttachedReasoningContent()
         .let(::sanitizeToolCallPairs)
         .fillMissingReasoningContentForDeepSeek(toolsPresent = isReasoner && hasTools)
+        .clearCompletedTurnReasoning()
 
 /**
  * Re-attaches `reasoning_content` to assistant tool-call turns.
@@ -210,6 +212,33 @@ internal fun List<OpenAIMessage>.fillMissingReasoningContentForDeepSeek(
             OpenAIMessage.Assistant(
                 content = message.content,
                 reasoningContent = "",
+                audio = message.audio,
+                name = message.name,
+                refusal = message.refusal,
+                toolCalls = message.toolCalls,
+                annotations = message.annotations,
+            )
+        } else {
+            message
+        }
+    }
+}
+
+/**
+ * Drops `reasoning_content` from assistant turns that belong to a completed user turn.
+ *
+ * DeepSeek requires reasoning only inside the active tool loop of the current turn; replaying the
+ * chains of thought of earlier turns inflates every request and breaks prefix caching. The boundary
+ * is the last [OpenAIMessage.User], so reasoning of the current turn is left untouched.
+ */
+internal fun List<OpenAIMessage>.clearCompletedTurnReasoning(): List<OpenAIMessage> {
+    val lastUserIndex = indexOfLast { it is OpenAIMessage.User }
+    if (lastUserIndex <= 0) return this
+    return mapIndexed { index, message ->
+        if (index < lastUserIndex && message is OpenAIMessage.Assistant && message.reasoningContent != null) {
+            OpenAIMessage.Assistant(
+                content = message.content,
+                reasoningContent = null,
                 audio = message.audio,
                 name = message.name,
                 refusal = message.refusal,

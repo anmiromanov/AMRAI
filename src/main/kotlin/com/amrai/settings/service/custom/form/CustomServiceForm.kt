@@ -207,6 +207,7 @@ class CustomServiceForm(
                 url = chatCompletionSettings.url.orEmpty()
                 body = chatCompletionSettings.body.toMutableMap()
                 headers = chatCompletionSettings.headers.toMutableMap()
+                enablePromptCacheControl = chatCompletionSettings.enablePromptCacheControl
             }
             codeCompletionsForm.apply {
                 val codeCompletionSettings = selectedItem.codeCompletionSettings
@@ -246,6 +247,7 @@ class CustomServiceForm(
                     url = chatCompletionsForm.url,
                     body = chatCompletionsForm.body,
                     headers = chatCompletionsForm.headers,
+                    enablePromptCacheControl = chatCompletionsForm.enablePromptCacheControl,
                 ),
                 codeCompletionSettings = editedItem.codeCompletionSettings.copy(
                     codeCompletionsEnabled = codeCompletionsForm.codeCompletionsEnabled,

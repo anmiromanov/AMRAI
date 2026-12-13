@@ -22,6 +22,7 @@ import com.amrai.agent.strategy.CODE_AGENT_COMPRESSION
 import com.amrai.agent.strategy.HistoryCompressionConfig
 import com.amrai.agent.strategy.SingleRunStrategyProvider
 import com.amrai.agent.strategy.TokenBudgetPlanner
+import com.amrai.agent.strategy.resolveHistoryCompressionModel
 import com.amrai.agent.tools.McpAgentToolMarker
 import com.amrai.settings.configuration.AgentConfigurationDefaults
 import com.amrai.settings.configuration.ConfigurationSettings
@@ -87,13 +88,18 @@ object ProxyAIAgent {
         pendingRunContinuations: ConcurrentHashMap<String, PendingRunContinuation>,
         planMode: Boolean = false,
     ): GraphAIAgentService<MessageWithContext, String> {
-        val modelSelection =
-            service<ModelSettings>().getModelSelectionForFeature(FeatureType.AGENT)
+        val modelSettings = service<ModelSettings>()
+        val modelSelection = modelSettings.getModelSelectionForFeature(FeatureType.AGENT)
         val stream = shouldStreamAgentToolLoop(provider)
         val projectInstructions = loadProjectInstructions(project.basePath)
         val pendingMessageQueue = pendingMessages.getOrPut(sessionId) { ArrayDeque() }
         val hookManager = HookManager(project)
-        val agentModel = service<ModelSettings>().getAgentModel()
+        val agentModel = modelSettings.getAgentModel()
+        val configuration = ConfigurationSettings.getState()
+        val compressionModel = resolveHistoryCompressionModel(
+            agentModel,
+            modelSettings.getHistoryCompressionModel()
+        )
         val executor = AgentFactory.createExecutor(provider, events)
         val toolRegistry = createToolRegistry(
             project = project,
@@ -111,9 +117,13 @@ object ProxyAIAgent {
                 pendingMessageQueue,
                 HistoryCompressionConfig(
                     compressionStrategy = CODE_AGENT_COMPRESSION,
+                    compressionModel = compressionModel,
                     budgetPlanner = TokenBudgetPlanner(
                         contextLength = agentModel.contextLength,
                         maxOutputTokens = agentModel.maxOutputTokens,
+                        softLimitRatio = configuration.getHistoryCompressionSoftLimitRatio(),
+                        maxContextTokensBeforeCompression =
+                            configuration.getMaxContextTokensBeforeCompressionOrNull(),
                     ),
                 ),
                 events,
@@ -162,7 +172,9 @@ object ProxyAIAgent {
                     override fun countTokens(text: String): Int =
                         EncodingManager.getInstance().countTokens(text)
                 }
-                enableCaching = false
+                // Messages are immutable and runs are sequential per session, so the cache stays valid
+                // across rewritePrompt/compression and avoids re-tokenizing the same history each step.
+                enableCaching = true
             }
 
             handleEvents {

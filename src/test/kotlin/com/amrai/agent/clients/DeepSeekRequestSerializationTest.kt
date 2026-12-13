@@ -1021,4 +1021,60 @@ class DeepSeekRequestSerializationTest : IntegrationTest() {
         val attributeSecondRead = HttpClientProvider.recordedFailedResponseBody(attributeOnlyResponse)
         assertThat(attributeSecondRead).isNull()
     }
+
+    fun test41dropsReasoningContentOfCompletedTurnsButKeepsTheCurrentToolLoop() {
+        val completedToolCall = OpenAIMessage.Assistant(
+            content = null,
+            reasoningContent = "Old thought",
+            toolCalls = listOf(
+                OpenAIToolCall(id = "call_1", function = OpenAIFunction(name = "read_file", arguments = "{}"))
+            )
+        )
+        val currentToolCall = OpenAIMessage.Assistant(
+            content = null,
+            reasoningContent = "New thought",
+            toolCalls = listOf(
+                OpenAIToolCall(id = "call_2", function = OpenAIFunction(name = "read_file", arguments = "{}"))
+            )
+        )
+        val messages = listOf(
+            OpenAIMessage.User(content = Content.Text("first task")),
+            completedToolCall,
+            OpenAIMessage.Tool(content = Content.Text("body"), toolCallId = "call_1"),
+            OpenAIMessage.Assistant(content = Content.Text("First answer"), reasoningContent = "Old conclusion"),
+            OpenAIMessage.User(content = Content.Text("second task")),
+            currentToolCall,
+            OpenAIMessage.Tool(content = Content.Text("body"), toolCallId = "call_2")
+        )
+        val tools = listOf(
+            OpenAITool(
+                OpenAIToolFunction(
+                    name = "read_file",
+                    description = "Reads a file",
+                    parameters = buildJsonObject { put("type", JsonPrimitive("object")) }
+                )
+            )
+        )
+
+        val assistants = messagesOf(
+            CodeGPTDeepSeekLLMClient.buildChatRequestBody(
+                messages = messages,
+                tools = tools,
+                modelId = "deepseek-v4-pro"
+            )
+        ).filter { it.getValue("role").jsonPrimitive.content == "assistant" }
+
+        assertThat(assistants).hasSize(3)
+        assertThat(assistants[0].containsKey("reasoning_content"))
+            .describedAs("completed tool-call turn must not resend reasoning_content")
+            .isFalse()
+        assertThat(assistants[0].getValue("tool_calls").jsonArray[0].jsonObject.getValue("id").jsonPrimitive.content)
+            .isEqualTo("call_1")
+        assertThat(assistants[1].containsKey("reasoning_content"))
+            .describedAs("completed text turn must not resend reasoning_content")
+            .isFalse()
+        assertThat(assistants[2].getValue("reasoning_content").jsonPrimitive.content)
+            .describedAs("reasoning of the active tool loop must be preserved")
+            .isEqualTo("New thought")
+    }
 }

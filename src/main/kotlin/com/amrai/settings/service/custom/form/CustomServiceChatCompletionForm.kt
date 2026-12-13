@@ -1,6 +1,7 @@
 package com.amrai.settings.service.custom.form
 
 import com.intellij.openapi.ui.MessageType
+import com.intellij.ui.components.JBCheckBox
 import com.intellij.util.ui.FormBuilder
 import com.amrai.CodeGPTBundle
 import com.amrai.completions.CancellableRequest
@@ -22,6 +23,10 @@ class CustomServiceChatCompletionForm(
 ) {
 
     private val urlField = URLTextField(state.url, 30)
+    private val promptCacheCheckBox = JBCheckBox(
+        CodeGPTBundle.get("settingsConfigurable.service.custom.openai.promptCacheControl.label"),
+        state.enablePromptCacheControl
+    )
     private val tabbedPane = CustomServiceFormTabbedPane(state.headers, state.body)
     private val testConnectionButton = JButton(
         CodeGPTBundle.get("settingsConfigurable.service.custom.openai.testConnection.label")
@@ -51,6 +56,12 @@ class CustomServiceChatCompletionForm(
             tabbedPane.body = value
         }
 
+    var enablePromptCacheControl: Boolean
+        get() = promptCacheCheckBox.isSelected
+        set(enabled) {
+            promptCacheCheckBox.isSelected = enabled
+        }
+
     val form: JPanel
         get() = FormBuilder.createFormBuilder()
             .addVerticalGap(8)
@@ -62,6 +73,8 @@ class CustomServiceChatCompletionForm(
                 }
             )
             .addComponent(tabbedPane)
+            .addVerticalGap(4)
+            .addComponent(promptCacheCheckBox)
             .addComponentFillVertically(JPanel(), 0)
             .panel
 
@@ -69,6 +82,7 @@ class CustomServiceChatCompletionForm(
         urlField.text = settings.url
         tabbedPane.headers = settings.headers
         tabbedPane.body = settings.body
+        promptCacheCheckBox.isSelected = settings.enablePromptCacheControl
     }
 
     private fun testConnection() {

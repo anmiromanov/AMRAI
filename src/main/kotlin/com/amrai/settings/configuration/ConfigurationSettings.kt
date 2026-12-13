@@ -39,10 +39,20 @@ object AgentConfigurationDefaults {
     const val MIN_MAX_AGENT_ITERATIONS = 10
     const val MAX_MAX_AGENT_ITERATIONS = 10000
 
+    const val DEFAULT_HISTORY_COMPRESSION_SOFT_LIMIT_PERCENT = 60
+    const val MIN_HISTORY_COMPRESSION_SOFT_LIMIT_PERCENT = 50
+    const val MAX_HISTORY_COMPRESSION_SOFT_LIMIT_PERCENT = 80
+
     val DEFAULT_REASONING_EFFORT = ReasoningEffortLevel.DEFAULT
 
     fun normalizeMaxAgentIterations(value: Int): Int =
         value.coerceIn(MIN_MAX_AGENT_ITERATIONS, MAX_MAX_AGENT_ITERATIONS)
+
+    fun normalizeHistoryCompressionSoftLimitPercent(value: Int): Int =
+        value.coerceIn(
+            MIN_HISTORY_COMPRESSION_SOFT_LIMIT_PERCENT,
+            MAX_HISTORY_COMPRESSION_SOFT_LIMIT_PERCENT
+        )
 }
 
 object EditorContextSettings {
@@ -69,6 +79,10 @@ class ConfigurationSettingsState : BaseState() {
     var maxTokens by property(8192)
     var temperature by property(0.1f) { max(0f, min(1f, it)) }
     var maxAgentIterations by property(AgentConfigurationDefaults.DEFAULT_MAX_AGENT_ITERATIONS)
+    var historyCompressionSoftLimitPercent by property(
+        AgentConfigurationDefaults.DEFAULT_HISTORY_COMPRESSION_SOFT_LIMIT_PERCENT
+    )
+    var maxContextTokensBeforeCompression by property(0)
     var reasoningEffort by enum(AgentConfigurationDefaults.DEFAULT_REASONING_EFFORT)
     var promptCachingEnabled by property(true)
     var checkForPluginUpdates by property(true)
@@ -93,6 +107,15 @@ class ConfigurationSettingsState : BaseState() {
 
     fun getNormalizedMaxAgentIterations(): Int =
         AgentConfigurationDefaults.normalizeMaxAgentIterations(maxAgentIterations)
+
+    fun getHistoryCompressionSoftLimitRatio(): Double =
+        AgentConfigurationDefaults.normalizeHistoryCompressionSoftLimitPercent(
+            historyCompressionSoftLimitPercent
+        ) / 100.0
+
+    /** Absolute token cap for compression; `null` (0) means the percentage alone decides. */
+    fun getMaxContextTokensBeforeCompressionOrNull(): Long? =
+        maxContextTokensBeforeCompression.takeIf { it > 0 }?.toLong()
 }
 
 class ChatCompletionSettingsState : BaseState() {

@@ -15,6 +15,7 @@ import ai.koog.agents.features.tokenizer.feature.tokenizer
 import ai.koog.prompt.dsl.Prompt
 import ai.koog.prompt.executor.model.PromptExecutor
 import ai.koog.prompt.llm.LLMProvider
+import ai.koog.prompt.llm.LLModel
 import ai.koog.prompt.message.Message
 import ai.koog.prompt.streaming.StreamFrame
 import ai.koog.prompt.streaming.toMessageResponses
@@ -28,8 +29,10 @@ import com.amrai.agent.cache.promptCacheUsage
 import com.amrai.agent.clients.CustomOpenAILLMClient
 import com.amrai.agent.credits.extractCreditsSnapshot
 import com.amrai.agent.normalizeToolArgumentsJson
+import com.amrai.agent.tools.ReadTool
 import com.amrai.completions.CompletionRequestUtil
 import com.amrai.settings.service.ServiceType
+import com.amrai.toolwindow.agent.HistoricalRollbackCompatibility
 import com.amrai.toolwindow.agent.AgentCreditsEvent
 import com.amrai.ui.textarea.TagProcessorFactory
 import com.amrai.ui.textarea.header.tag.TagDetails
@@ -59,6 +62,7 @@ internal interface AgentRunStrategyProvider {
 data class HistoryCompressionConfig(
     val compressionStrategy: HistoryCompressionStrategy,
     val budgetPlanner: TokenBudgetPlanner? = null,
+    val compressionModel: LLModel? = null,
 )
 
 internal const val SINGLE_RUN_NODE_CALL_LLM = "call_llm"
@@ -96,8 +100,13 @@ internal class SingleRunStrategyProvider : AgentRunStrategyProvider {
                 val used = if (planner == null) {
                     0L
                 } else {
-                    val promptTokens = llm.readSession { prompt.estimatedTokens(tokenizer()) }
-                    promptTokens + tokenizer().estimateTokens(buildUserMessageText(project, message))
+                    llm.readSession {
+                        val promptTokenizer = tokenizer()
+                        prompt.estimatedTokens(promptTokenizer) +
+                            promptTokenizer.estimateTokens(
+                                buildUserMessageText(project, message, prompt.messages)
+                            )
+                    }
                 }
                 val plan = planner?.plan(used) ?: NO_BUDGET_PLAN
                 preflightPlan.set(plan)
@@ -112,7 +121,8 @@ internal class SingleRunStrategyProvider : AgentRunStrategyProvider {
                 SINGLE_RUN_NODE_CALL_LLM
             ) { message ->
                 llm.writeSession {
-                    appendPrompt { user(buildUserMessageText(project, message)) }
+                    val userText = buildUserMessageText(project, message, prompt.messages)
+                    appendPrompt { user(userText) }
 
                     enforceToolPairInvariant()
                     requestAndPublish(
@@ -170,8 +180,11 @@ internal class SingleRunStrategyProvider : AgentRunStrategyProvider {
                     }
 
                     if (pendingMessageQueue.isNotEmpty()) {
+                        // Each queued message sees the prompt updated by the previous one so repeated
+                        // file attachments dedupe against earlier queued messages too.
                         pendingMessageQueue.forEach {
-                            appendPrompt { user(buildUserMessageText(project, it)) }
+                            val queuedText = buildUserMessageText(project, it, prompt.messages)
+                            appendPrompt { user(queuedText) }
                         }
                         events.onQueuedMessagesResolved()
                         pendingMessageQueue.clear()
@@ -206,7 +219,7 @@ internal class SingleRunStrategyProvider : AgentRunStrategyProvider {
             ) { input ->
                 compressedThisRun.store(true)
                 planner?.let {
-                    compressHistoryWithFallback(historyCompressionConfig.compressionStrategy, it)
+                    compressHistoryWithFallback(historyCompressionConfig, it)
                 }
                 input
             }
@@ -246,7 +259,7 @@ internal class SingleRunStrategyProvider : AgentRunStrategyProvider {
             ) { input ->
                 compressedThisRun.store(true)
                 planner?.let {
-                    compressHistoryWithFallback(historyCompressionConfig.compressionStrategy, it)
+                    compressHistoryWithFallback(historyCompressionConfig, it)
                 }
                 input
             }
@@ -291,12 +304,21 @@ internal class SingleRunStrategyProvider : AgentRunStrategyProvider {
  * not reduce the prompt below the hard limit.
  */
 private suspend fun AIAgentGraphContextBase.compressHistoryWithFallback(
-    strategy: HistoryCompressionStrategy,
+    config: HistoryCompressionConfig,
     planner: TokenBudgetPlanner,
 ) {
     var compressed = false
     try {
-        llm.writeSession { replaceHistoryWithTLDR(strategy, preserveMemory = true) }
+        llm.writeSession {
+            val agentModel = model
+            // Summarize on the cheap model, then hand the loop back to the agent model.
+            config.compressionModel?.let { changeModel(it) }
+            try {
+                replaceHistoryWithTLDR(config.compressionStrategy, preserveMemory = true)
+            } finally {
+                if (config.compressionModel != null) changeModel(agentModel)
+            }
+        }
         compressed = true
     } catch (t: kotlinx.coroutines.CancellationException) {
         throw t
@@ -482,13 +504,17 @@ private fun promptTokenCount(
     }
 }
 
-private fun buildUserMessageText(project: Project, message: MessageWithContext): String {
+private fun buildUserMessageText(
+    project: Project,
+    message: MessageWithContext,
+    history: List<Message>
+): String {
     if (message.tags.isEmpty()) return message.text
-    val context = buildTagContext(project, message.tags)
+    val context = buildTagContext(project, message.tags, history)
     return if (context.isNotBlank()) "$context\n\n${message.text}" else message.text
 }
 
-private fun buildTagContext(project: Project, tags: List<TagDetails>): String {
+private fun buildTagContext(project: Project, tags: List<TagDetails>, history: List<Message>): String {
     val contextBuilder = StringBuilder()
     val tempMessage = ChatMessage("")
     tags.forEach { tagDetails ->
@@ -496,7 +522,7 @@ private fun buildTagContext(project: Project, tags: List<TagDetails>): String {
         processor.process(tempMessage, contextBuilder)
     }
 
-    val fileContext = buildReferencedFilesContext(tempMessage.referencedFilePaths.orEmpty())
+    val fileContext = buildReferencedFilesContext(tempMessage.referencedFilePaths.orEmpty(), history)
     val tagText = contextBuilder.toString().trim()
     return buildString {
         var hasContent = false
@@ -513,7 +539,10 @@ private fun buildTagContext(project: Project, tags: List<TagDetails>): String {
     }.trim()
 }
 
-private fun buildReferencedFilesContext(referencedFilePaths: List<String>): String {
+internal fun buildReferencedFilesContext(
+    referencedFilePaths: List<String>,
+    history: List<Message>
+): String {
     if (referencedFilePaths.isEmpty()) return ""
     val referencedFiles = referencedFilePaths
         .asSequence()
@@ -523,7 +552,42 @@ private fun buildReferencedFilesContext(referencedFilePaths: List<String>): Stri
         .mapNotNull { file -> runCatching { ReferencedFile.from(file) }.getOrNull() }
         .toList()
     if (referencedFiles.isEmpty()) return ""
-    return CompletionRequestUtil.buildContextBlock(referencedFiles, null)
+
+    // Dedup is derived from the live history, so trimming or compressing it naturally drops the
+    // marker and the file is re-sent in full once its content is gone from the prompt.
+    val (alreadyInContext, toInclude) = referencedFiles.partition { file ->
+        isFileContentInHistory(history, file.fileContent(), file.filePath())
+    }
+    val includedContext = CompletionRequestUtil.buildContextBlock(toInclude, null)
+    val reminders = alreadyInContext.joinToString("\n") { file ->
+        "[File already in context: ${file.filePath()}]"
+    }
+    return listOf(includedContext, reminders)
+        .filter { it.isNotBlank() }
+        .joinToString("\n\n")
+}
+
+/** True when the file at [filePath] with [content] already sits verbatim in [history]. */
+internal fun isFileContentInHistory(
+    history: List<Message>,
+    content: String,
+    filePath: String
+): Boolean {
+    if (content.isBlank()) return false
+    val trimmed = content.trimEnd()
+    // Exact match against the block emitted by CompletionRequestUtil.buildContextBlock, so a
+    // shorter edited file (a prefix of the old content) is not mistaken for an unchanged one.
+    val attachmentBlock = "```${FileUtil.getFileExtension(filePath)}:$filePath\n$content\n```"
+    return history.any { message ->
+        when {
+            // Full Read results are line-numbered; compare the de-numbered body. The exact body
+            // match is specific enough that a path lookup is unnecessary here.
+            message is Message.Tool.Result && message.tool == ReadTool.NAME ->
+                HistoricalRollbackCompatibility.decodeReadToolResultContent(message.content)
+                    ?.trimEnd() == trimmed
+            else -> message.content.contains(attachmentBlock)
+        }
+    }
 }
 
 private fun publishCreditsIfAvailable(

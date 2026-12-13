@@ -14,6 +14,7 @@ import com.intellij.util.ui.FormBuilder;
 import com.intellij.util.ui.JBUI;
 import com.intellij.util.ui.components.BorderLayoutPanel;
 import com.amrai.CodeGPTBundle;
+import com.amrai.settings.models.ModelSettings;
 import java.awt.Component;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JComponent;
@@ -21,6 +22,7 @@ import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import org.jetbrains.annotations.Nullable;
 
 public class ConfigurationComponent {
 
@@ -31,6 +33,9 @@ public class ConfigurationComponent {
   private final JBCheckBox autoFormattingCheckBox;
   private final IntegerField maxTokensField;
   private final IntegerField maxAgentIterationsField;
+  private final IntegerField historyCompressionSoftLimitField;
+  private final IntegerField maxContextTokensBeforeCompressionField;
+  private final JBTextField historyCompressionModelField;
   private final ComboBox<ReasoningEffortLevel> reasoningEffortComboBox;
   private final JBTextField temperatureField;
   private final CodeCompletionConfigurationForm codeCompletionForm;
@@ -70,6 +75,19 @@ public class ConfigurationComponent {
     maxAgentIterationsField = new IntegerField();
     maxAgentIterationsField.setColumns(12);
     maxAgentIterationsField.setValue(configuration.getMaxAgentIterations());
+
+    historyCompressionSoftLimitField = new IntegerField();
+    historyCompressionSoftLimitField.setColumns(6);
+    historyCompressionSoftLimitField.setValue(configuration.getHistoryCompressionSoftLimitPercent());
+
+    maxContextTokensBeforeCompressionField = new IntegerField();
+    maxContextTokensBeforeCompressionField.setColumns(12);
+    maxContextTokensBeforeCompressionField.setValue(
+        configuration.getMaxContextTokensBeforeCompression());
+
+    historyCompressionModelField = new JBTextField(24);
+    var compressionModel = ModelSettings.getInstance().getHistoryCompressionModel();
+    historyCompressionModelField.setText(compressionModel != null ? compressionModel : "");
 
     reasoningEffortComboBox = new ComboBox<>(new EnumComboBoxModel<>(ReasoningEffortLevel.class));
     reasoningEffortComboBox.setSelectedItem(configuration.getReasoningEffort());
@@ -140,6 +158,9 @@ public class ConfigurationComponent {
     var state = new ConfigurationSettingsState();
     state.setMaxTokens(maxTokensField.getValue());
     state.setMaxAgentIterations(maxAgentIterationsField.getValue());
+    state.setHistoryCompressionSoftLimitPercent(historyCompressionSoftLimitField.getValue());
+    state.setMaxContextTokensBeforeCompression(
+        maxContextTokensBeforeCompressionField.getValue());
     var selectedReasoningEffort =
         (ReasoningEffortLevel) reasoningEffortComboBox.getSelectedItem();
     state.setReasoningEffort(
@@ -160,10 +181,22 @@ public class ConfigurationComponent {
     return state;
   }
 
+  @Nullable
+  public String getHistoryCompressionModel() {
+    var value = historyCompressionModelField.getText().trim();
+    return value.isEmpty() ? null : value;
+  }
+
   public void resetForm() {
     var configuration = ConfigurationSettings.getState();
     maxTokensField.setValue(configuration.getMaxTokens());
     maxAgentIterationsField.setValue(configuration.getMaxAgentIterations());
+    historyCompressionSoftLimitField.setValue(
+        configuration.getHistoryCompressionSoftLimitPercent());
+    maxContextTokensBeforeCompressionField.setValue(
+        configuration.getMaxContextTokensBeforeCompression());
+    var compressionModel = ModelSettings.getInstance().getHistoryCompressionModel();
+    historyCompressionModelField.setText(compressionModel != null ? compressionModel : "");
     reasoningEffortComboBox.setSelectedItem(configuration.getReasoningEffort());
     temperatureField.setText(String.valueOf(configuration.getTemperature()));
     checkForPluginUpdatesCheckBox.setSelected(configuration.getCheckForPluginUpdates());
@@ -216,6 +249,21 @@ public class ConfigurationComponent {
         "configurationConfigurable.section.assistant.maxAgentIterationsField.label",
         "configurationConfigurable.section.assistant.maxAgentIterationsField.comment",
         maxAgentIterationsField);
+    addAssistantFormLabeledComponent(
+        formBuilder,
+        "configurationConfigurable.section.assistant.historyCompressionSoftLimitField.label",
+        "configurationConfigurable.section.assistant.historyCompressionSoftLimitField.comment",
+        historyCompressionSoftLimitField);
+    addAssistantFormLabeledComponent(
+        formBuilder,
+        "configurationConfigurable.section.assistant.maxContextTokensBeforeCompressionField.label",
+        "configurationConfigurable.section.assistant.maxContextTokensBeforeCompressionField.comment",
+        maxContextTokensBeforeCompressionField);
+    addAssistantFormLabeledComponent(
+        formBuilder,
+        "configurationConfigurable.section.assistant.historyCompressionModelField.label",
+        "configurationConfigurable.section.assistant.historyCompressionModelField.comment",
+        historyCompressionModelField);
     addAssistantFormLabeledComponent(
         formBuilder,
         "configurationConfigurable.section.assistant.reasoningEffortField.label",

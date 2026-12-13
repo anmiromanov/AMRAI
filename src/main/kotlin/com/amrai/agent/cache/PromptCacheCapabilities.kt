@@ -36,8 +36,9 @@ internal fun capabilitiesFor(provider: ServiceType): PromptCacheCapabilities = w
         cacheUsageFields = true,
     )
 
+    // OpenAI-compatible routers (e.g. routerai.ru) forward `cache_control` to Anthropic/Gemini.
     ServiceType.CUSTOM_OPENAI -> PromptCacheCapabilities(
-        explicitBreakpoints = false,
+        explicitBreakpoints = true,
         automaticPrefixCache = false,
         cacheUsageFields = true,
     )

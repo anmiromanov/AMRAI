@@ -84,6 +84,99 @@ class SubagentProfileResolutionTest : IntegrationTest() {
         assertThat(resolvedState.id).isEqualTo(globalProfile.id)
     }
 
+    fun `test explorer on deepseek reasoner defaults to deepseek chat`() {
+        val modelSettings = service<ModelSettings>()
+        modelSettings.setModelWithProvider(FeatureType.AGENT, "deepseek-v4-pro", ServiceType.DEEPSEEK)
+        val parentSelection = modelSettings.getModelSelectionForFeature(FeatureType.AGENT)
+        assertThat(parentSelection.modelId).isEqualTo("deepseek-v4-pro")
+
+        val resolved = SubagentRuntimeResolver.resolve(
+            configuredSubagent = explorer(),
+            parentSelection = parentSelection,
+            modelSettings = modelSettings
+        ) as ResolvedSubagentRuntime.Native
+
+        assertThat(resolved.provider).isEqualTo(ServiceType.DEEPSEEK)
+        assertThat(resolved.selection.modelId).isEqualTo("deepseek-chat")
+    }
+
+    fun `test explorer uses configured cheap model on custom openai`() {
+        val customServices = service<CustomServicesSettings>()
+        val expensive = customService("Expensive", "expensive-model")
+        val cheap = customService("Cheap", "cheap-model")
+        customServices.state.services.clear()
+        customServices.state.services.add(expensive)
+        customServices.state.services.add(cheap)
+
+        val modelSettings = service<ModelSettings>()
+        modelSettings.setModelWithProvider(FeatureType.AGENT, expensive.id, ServiceType.CUSTOM_OPENAI)
+        modelSettings.setHistoryCompressionModel(cheap.id)
+        val parentSelection = modelSettings.getModelSelectionForFeature(FeatureType.AGENT)
+
+        val resolved = SubagentRuntimeResolver.resolve(
+            configuredSubagent = explorer(),
+            parentSelection = parentSelection,
+            modelSettings = modelSettings
+        ) as ResolvedSubagentRuntime.Native
+
+        assertThat(resolved.selection.serviceId).isEqualTo(cheap.id)
+        assertThat(resolved.selection.modelId).isEqualTo("cheap-model")
+    }
+
+    fun `test explorer without cheap model inherits the parent`() {
+        val customServices = service<CustomServicesSettings>()
+        val expensive = customService("Expensive", "expensive-model")
+        customServices.state.services.clear()
+        customServices.state.services.add(expensive)
+
+        val modelSettings = service<ModelSettings>()
+        modelSettings.setModelWithProvider(FeatureType.AGENT, expensive.id, ServiceType.CUSTOM_OPENAI)
+        modelSettings.setHistoryCompressionModel(null)
+        val parentSelection = modelSettings.getModelSelectionForFeature(FeatureType.AGENT)
+
+        val resolved = SubagentRuntimeResolver.resolve(
+            configuredSubagent = explorer(),
+            parentSelection = parentSelection,
+            modelSettings = modelSettings
+        ) as ResolvedSubagentRuntime.Native
+
+        assertThat(resolved.selection.serviceId).isEqualTo(expensive.id)
+    }
+
+    fun `test pinned explorer model wins over the cheap default`() {
+        val modelSettings = service<ModelSettings>()
+        modelSettings.setModelWithProvider(FeatureType.AGENT, "deepseek-v4-pro", ServiceType.DEEPSEEK)
+        val parentSelection = modelSettings.getModelSelectionForFeature(FeatureType.AGENT)
+
+        val pinnedExplorer = ProxyAISubagent(
+            id = SubagentDefaults.EXPLORER_ID,
+            title = "Explorer",
+            objective = "explore",
+            tools = emptyList(),
+            target = ProxyAISubagentTarget(
+                native = ProxyAISubagentTarget.Native(
+                    provider = ServiceType.DEEPSEEK,
+                    model = "deepseek-flash"
+                )
+            )
+        )
+
+        val resolved = SubagentRuntimeResolver.resolve(
+            configuredSubagent = pinnedExplorer,
+            parentSelection = parentSelection,
+            modelSettings = modelSettings
+        ) as ResolvedSubagentRuntime.Native
+
+        assertThat(resolved.selection.modelId).isEqualTo("deepseek-flash")
+    }
+
+    private fun explorer() = ProxyAISubagent(
+        id = SubagentDefaults.EXPLORER_ID,
+        title = "Explorer",
+        objective = "Read-only subagent for codebase exploration.",
+        tools = emptyList()
+    )
+
     private fun customService(name: String, model: String): CustomServiceSettingsState {
         return CustomServiceSettingsState().apply {
             this.name = name

@@ -23,6 +23,8 @@ import ai.koog.prompt.streaming.StreamFrame
 import ai.koog.prompt.streaming.buildStreamFrameFlow
 import ai.koog.prompt.streaming.requireEndFrame
 import com.amrai.agent.agentJson
+import com.amrai.agent.cache.OpenAICacheControlInjector
+import com.amrai.agent.cache.PromptCacheSettings
 import com.amrai.agent.cache.PromptCacheUsage
 import com.amrai.agent.cache.withCacheUsage
 import com.amrai.codecompletions.InfillPromptTemplate
@@ -506,7 +508,9 @@ class CustomOpenAILLMClient(
             json.encodeToString(CustomOpenAIChatCompletionRequestSerializer, request),
             json,
             isDeepSeek = isDeepSeek
-        )
+        ).let { body ->
+            applyCustomOpenAIPromptCacheControl(body, state.enablePromptCacheControl)
+        }
     }
 
     private fun buildCodeCompletionRequestBody(
@@ -650,6 +654,9 @@ class CustomOpenAILLMClient(
         }
     }
 }
+
+internal fun applyCustomOpenAIPromptCacheControl(body: String, enabled: Boolean): String =
+    if (enabled && PromptCacheSettings.isEnabled()) OpenAICacheControlInjector.inject(body) else body
 
 internal fun buildCustomOpenAIAdditionalProperties(
     body: Map<String, Any>,
@@ -1226,6 +1233,9 @@ public class CacheAwareUsage(
     val promptTokensDetails: PromptTokensDetails? = null,
     val promptCacheHitTokens: Int? = null,
     val promptCacheMissTokens: Int? = null,
+    // Anthropic-style counters some routers (routerai.ru) pass through unchanged.
+    val cacheReadInputTokens: Int? = null,
+    val cacheCreationInputTokens: Int? = null,
 )
 
 internal fun CacheAwareUsage?.toMetaInfo(clock: Clock): ResponseMetaInfo = ResponseMetaInfo.create(
@@ -1236,7 +1246,8 @@ internal fun CacheAwareUsage?.toMetaInfo(clock: Clock): ResponseMetaInfo = Respo
 ).withCacheUsage(
     PromptCacheUsage(
         cachedInputTokens = this?.promptTokensDetails?.cachedTokens?.toLong(),
-        cacheReadTokens = this?.promptCacheHitTokens?.toLong(),
+        cacheReadTokens = (this?.promptCacheHitTokens ?: this?.cacheReadInputTokens)?.toLong(),
+        cacheCreationTokens = this?.cacheCreationInputTokens?.toLong(),
     )
 )
 
