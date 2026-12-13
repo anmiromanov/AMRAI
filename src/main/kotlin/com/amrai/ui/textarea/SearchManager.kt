@@ -57,6 +57,7 @@ class SearchManager(
         if (GitFeatureAvailability.isAvailable) GitGroupItem(project) else null,
         MCPGroupItem(tagManager),
         DiagnosticsGroupItem(tagManager),
+        SkillsLookupGroupItem(project),
         ImageActionItem(project, tagManager)
     ).filter { it.enabled }
 

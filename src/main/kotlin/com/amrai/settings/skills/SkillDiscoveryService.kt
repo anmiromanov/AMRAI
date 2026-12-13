@@ -19,6 +19,12 @@ class SkillDiscoveryService(private val project: Project) {
 
     private val logger = thisLogger()
 
+    /** Cheap check for the lookup menu; the directory listing itself is loaded off the EDT. */
+    fun hasSkillsDirectory(): Boolean {
+        val rootPath = project.basePath?.let { Path.of(it) } ?: return false
+        return Files.isDirectory(rootPath.resolve(SKILLS_DIRECTORY))
+    }
+
     fun listSkills(): List<SkillDescriptor> {
         val rootPath = project.basePath?.let { Path.of(it) } ?: return emptyList()
         val skillsRoot = rootPath.resolve(SKILLS_DIRECTORY)

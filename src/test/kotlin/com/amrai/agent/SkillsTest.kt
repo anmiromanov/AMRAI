@@ -1,10 +1,13 @@
 package com.amrai.agent
 
 import com.intellij.openapi.components.service
+import com.amrai.agent.strategy.buildSkillInstruction
 import com.amrai.agent.tools.ConfirmingLoadSkillTool
 import com.amrai.agent.tools.LoadSkillTool
 import com.amrai.settings.hooks.HookManager
 import com.amrai.settings.skills.SkillDiscoveryService
+import com.amrai.ui.textarea.header.tag.SkillTagDetails
+import com.amrai.ui.textarea.lookup.group.SkillsLookupGroupItem
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import testsupport.IntegrationTest
@@ -173,6 +176,35 @@ class SkillsTest : IntegrationTest() {
 
         assertThat(skill).isNotNull
         assertThat(skill!!.description).isEqualTo("First line.\nSecond line.")
+    }
+
+    fun testSkillLookupGroupAndAgentInstruction() {
+        clearSkillsDirectory()
+        writeSkillFile(
+            folder = "kotlin-test-writer",
+            content = """
+                ---
+                name: kotlin-test-writer
+                title: Kotlin Test Writer
+                description: Write focused Kotlin tests.
+                ---
+                
+                # Kotlin Test Writer
+            """.trimIndent()
+        )
+        val skill = project.service<SkillDiscoveryService>().listSkills().single()
+
+        val group = SkillsLookupGroupItem(project)
+        assertThat(group.enabled).isTrue()
+        assertThat(runBlocking { group.getLookupItems("kotlin") }.map { it.displayName })
+            .containsExactly("Kotlin Test Writer")
+        assertThat(runBlocking { group.getLookupItems("no-match") }).isEmpty()
+
+        val instruction = buildSkillInstruction(listOf(SkillTagDetails(skill)))
+        assertThat(instruction).contains("LoadSkill", "kotlin-test-writer", "Kotlin Test Writer")
+
+        // Same skill added twice must collapse to a single chip.
+        assertThat(SkillTagDetails(skill)).isEqualTo(SkillTagDetails(skill))
     }
 
     private fun clearSkillsDirectory() {

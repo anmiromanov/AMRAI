@@ -17,9 +17,6 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.ui.components.JBCheckBox
-import com.intellij.ui.dsl.builder.AlignX
-import com.intellij.ui.dsl.builder.RightGap
-import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.IconUtil
 import com.intellij.util.ui.AsyncProcessIcon
 import com.intellij.util.ui.JBUI
@@ -629,6 +626,9 @@ class UserInputPanel @JvmOverloads constructor(
                 null
             }
         reasoningEffortComponentRef = reasoningEffortComponent
+        modelComboBox.minimumSize = Dimension(JBUI.scale(60), modelComboBox.minimumSize.height)
+        reasoningEffortComponent?.minimumSize =
+            Dimension(JBUI.scale(50), reasoningEffortComponent.minimumSize.height)
         val secondaryFooterComponent = secondaryFooterComponentFactory?.invoke(this)?.apply {
             cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
         }
@@ -653,63 +653,81 @@ class UserInputPanel @JvmOverloads constructor(
         sessionTimelineButton?.isVisible = isSessionTimelineVisible
         sessionTimelineSeparator?.isVisible = isSessionTimelineVisible
 
-        val pnl = panel {
-            twoColumnsRow(
-                {
-                    panel {
-                        row {
-                            cell(modelComboBox).gap(RightGap.SMALL)
-                            if (reasoningEffortComponent != null) {
-                                cell(reasoningEffortComponent).gap(RightGap.SMALL)
-                            }
-                            if (secondaryFooterComponent != null) {
-                                if (secondaryFooterSeparator != null) {
-                                    cell(secondaryFooterSeparator).gap(RightGap.SMALL)
-                                }
-                                cell(secondaryFooterComponent).gap(RightGap.SMALL)
-                            }
-                            if (planModeComponent != null) {
-                                if (planModeSeparator != null) {
-                                    cell(planModeSeparator).gap(RightGap.SMALL)
-                                }
-                                cell(planModeComponent).gap(RightGap.SMALL)
-                            }
-                            if (agentTokenCounterPanel != null) {
-                                cell(agentTokenCounterPanel).gap(RightGap.SMALL)
-                            }
-                            cell(lookupSearchPanel).gap(RightGap.SMALL)
-                            cell(thinkingPanel).gap(RightGap.SMALL)
-                            cell(acceptChip).gap(RightGap.SMALL)
-                            cell(rejectChip).gap(RightGap.SMALL)
-                            if (featureType == FeatureType.CHAT) {
-                                cell(createActionSeparator()).gap(RightGap.SMALL)
-                                cell(editModeCheckbox)
-                            }
-                            if (featureType == FeatureType.INLINE_EDIT) {
-                                cell(quickQuestionCheckbox)
-                            }
-                        }
-                    }.align(AlignX.LEFT)
-                },
-                {
-                    panel {
-                        row {
-                            if (applyChip != null) cell(applyChip).gap(RightGap.SMALL)
-                            if (promptEnhancerButton != null) {
-                                cell(promptEnhancerButton).gap(RightGap.SMALL)
-                            }
-                            if (sessionTimelineButton != null && sessionTimelineSeparator != null) {
-                                cell(sessionTimelineButton).gap(RightGap.SMALL)
-                                cell(sessionTimelineSeparator).gap(RightGap.SMALL)
-                            }
-                            cell(submitButton).gap(RightGap.SMALL)
-                            cell(stopButton)
-                        }
-                    }.align(AlignX.RIGHT)
-                })
-        }.andTransparent()
-        return pnl
+        val leftControls = mutableListOf<JComponent>(modelComboBox)
+        reasoningEffortComponent?.let(leftControls::add)
+        secondaryFooterComponent?.let { component ->
+            secondaryFooterSeparator?.let(leftControls::add)
+            leftControls += component
+        }
+        planModeComponent?.let { component ->
+            planModeSeparator?.let(leftControls::add)
+            leftControls += component
+        }
+
+        val infoControls = mutableListOf<JComponent>()
+        if (featureType == FeatureType.AGENT) {
+            infoControls += lookupSearchPanel
+            infoControls += thinkingPanel
+        } else {
+            leftControls += lookupSearchPanel
+            leftControls += thinkingPanel
+            leftControls += acceptChip
+            leftControls += rejectChip
+            if (featureType == FeatureType.CHAT) {
+                leftControls += createActionSeparator()
+                leftControls += editModeCheckbox
+            }
+            if (featureType == FeatureType.INLINE_EDIT) {
+                leftControls += quickQuestionCheckbox
+            }
+        }
+
+        val actionControls = mutableListOf<JComponent>()
+        if (featureType != FeatureType.AGENT) {
+            applyChip?.let(actionControls::add)
+        }
+        promptEnhancerButton?.let(actionControls::add)
+        if (sessionTimelineButton != null && sessionTimelineSeparator != null) {
+            actionControls += sessionTimelineButton
+            actionControls += sessionTimelineSeparator
+        }
+        actionControls += submitButton
+        actionControls += stopButton
+
+        // BorderLayout keeps the action group pinned to the right edge and shrinks the model group
+        // instead of pushing the buttons out of the panel when the tool window gets narrow.
+        return BorderLayoutPanel().apply {
+            isOpaque = false
+            addToTop(
+                footerRow(
+                    flowGroup(leftControls),
+                    infoControls.takeIf { it.isNotEmpty() }?.let(::flowGroup)
+                )
+            )
+            addToBottom(
+                footerRow(
+                    // Usage stats live on the bottom row, pinned to the left edge.
+                    agentTokenCounterPanel?.let { flowGroup(listOf(it)) },
+                    flowGroup(actionControls)
+                ).apply {
+                    border = JBUI.Borders.emptyTop(JBUI.scale(4))
+                }
+            )
+        }
     }
+
+    private fun footerRow(left: JComponent?, right: JComponent?): JPanel =
+        BorderLayoutPanel().apply {
+            isOpaque = false
+            left?.let { addToLeft(it) }
+            right?.let { addToRight(it) }
+        }
+
+    private fun flowGroup(components: List<JComponent>): JPanel =
+        JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(8), 0)).apply {
+            isOpaque = false
+            components.forEach { add(it) }
+        }
 
     private fun setLookupSearchVisible(visible: Boolean) {
         lookupSearchIcon.isVisible = visible
@@ -789,7 +807,12 @@ class UserInputPanel @JvmOverloads constructor(
             headerHeight + textFieldHeight + footerHeight + insets.top + insets.bottom
 
         val oldSize = preferredSize
-        val newSize = Dimension(JBUI.scale(600), desiredHeight.coerceAtLeast(JBUI.scale(80)))
+        val targetWidth = if (featureType == FeatureType.AGENT) {
+            (footerPanelRef?.minimumSize?.width ?: 0).coerceAtLeast(JBUI.scale(200))
+        } else {
+            JBUI.scale(600)
+        }
+        val newSize = Dimension(targetWidth, desiredHeight.coerceAtLeast(JBUI.scale(80)))
         if (oldSize != newSize) {
             preferredSize = newSize
             revalidate()

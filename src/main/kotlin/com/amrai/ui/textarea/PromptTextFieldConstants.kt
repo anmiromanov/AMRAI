@@ -21,6 +21,7 @@ object PromptTextFieldConstants {
         "docs", "doc", "d",
         "diagnostics", "diagnostic", "diag",
         "mcp", "m",
+        "skills", "skill", "s",
         "web", "w",
         "image", "img", "i"
     )

@@ -36,6 +36,9 @@ object TagProcessorFactory {
             is ImageTagDetails -> ImageTagProcessor(tagDetails)
             is EmptyTagDetails -> TagProcessor { _, _ -> }
             is CodeAnalyzeTagDetails -> TagProcessor { _, _ -> }
+            // Skills are turned into a LoadSkill instruction only in the agent request, so the
+            // user's message card stays exactly as typed.
+            is SkillTagDetails -> TagProcessor { _, _ -> }
             is DiagnosticsTagDetails -> DiagnosticsTagProcessor(project, tagDetails)
         }
     }

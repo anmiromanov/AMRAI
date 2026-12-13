@@ -35,6 +35,7 @@ import com.amrai.settings.service.ServiceType
 import com.amrai.toolwindow.agent.HistoricalRollbackCompatibility
 import com.amrai.toolwindow.agent.AgentCreditsEvent
 import com.amrai.ui.textarea.TagProcessorFactory
+import com.amrai.ui.textarea.header.tag.SkillTagDetails
 import com.amrai.ui.textarea.header.tag.TagDetails
 import com.amrai.util.file.FileUtil
 import io.github.oshai.kotlinlogging.KotlinLogging
@@ -523,7 +524,9 @@ private fun buildTagContext(project: Project, tags: List<TagDetails>, history: L
     }
 
     val fileContext = buildReferencedFilesContext(tempMessage.referencedFilePaths.orEmpty(), history)
-    val tagText = contextBuilder.toString().trim()
+    val tagText = listOf(contextBuilder.toString().trim(), buildSkillInstruction(tags))
+        .filter { it.isNotBlank() }
+        .joinToString("\n\n")
     return buildString {
         var hasContent = false
         if (tagText.isNotBlank()) {
@@ -536,6 +539,19 @@ private fun buildTagContext(project: Project, tags: List<TagDetails>, history: L
             }
             append(fileContext)
         }
+    }.trim()
+}
+
+internal fun buildSkillInstruction(tags: List<TagDetails>): String {
+    val skills = tags.filterIsInstance<SkillTagDetails>().filter { it.selected }
+    if (skills.isEmpty()) return ""
+    return buildString {
+        appendLine("# Selected skills")
+        appendLine(
+            "The user attached these skills to this request. Before doing the task, invoke the " +
+                    "LoadSkill tool for each one and follow its instructions."
+        )
+        skills.forEach { appendLine("- ${it.skill.name} (${it.skill.title}): ${it.skill.description}") }
     }.trim()
 }
 

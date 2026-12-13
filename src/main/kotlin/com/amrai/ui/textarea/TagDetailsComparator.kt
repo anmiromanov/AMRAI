@@ -18,6 +18,7 @@ internal class TagDetailsComparator : Comparator<TagDetails> {
 
             is SelectionTagDetails -> 5
             is PersonaTagDetails,
+            is SkillTagDetails,
             is GitCommitTagDetails,
             is CurrentGitChangesTagDetails,
             is FolderTagDetails,

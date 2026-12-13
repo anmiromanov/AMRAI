@@ -234,6 +234,7 @@ class PsiStructureRepository(
                     is CurrentGitChangesTagDetails -> null
                     is GitCommitTagDetails -> null
                     is PersonaTagDetails -> null
+                    is SkillTagDetails -> null
                     is EmptyTagDetails -> null
                     is WebTagDetails -> null
                     is McpTagDetails -> null
@@ -262,6 +263,7 @@ class PsiStructureRepository(
                 is CurrentGitChangesTagDetails -> false
                 is GitCommitTagDetails -> false
                 is PersonaTagDetails -> false
+                is SkillTagDetails -> false
                 is EmptyTagDetails -> false
                 is WebTagDetails -> false
                 is McpTagDetails -> false
@@ -290,6 +292,7 @@ class PsiStructureRepository(
                     is CurrentGitChangesTagDetails -> null
                     is GitCommitTagDetails -> null
                     is PersonaTagDetails -> null
+                    is SkillTagDetails -> null
                     is EmptyTagDetails -> null
                     is WebTagDetails -> null
                     is McpTagDetails -> null

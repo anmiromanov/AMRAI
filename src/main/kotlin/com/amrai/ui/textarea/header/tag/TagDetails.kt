@@ -10,6 +10,7 @@ import com.amrai.mcp.ConnectionStatus
 import com.amrai.mcp.McpResource
 import com.amrai.mcp.McpTool
 import com.amrai.settings.prompts.PersonaDetails
+import com.amrai.settings.skills.SkillDescriptor
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
 import java.util.*
@@ -129,6 +130,11 @@ class EditorSelectionTagDetails(
 data class PersonaTagDetails(var personaDetails: PersonaDetails) :
     TagDetails(personaDetails.name, AllIcons.General.User) {
     override fun getTooltipText(): String? = null
+}
+
+data class SkillTagDetails(val skill: SkillDescriptor) :
+    TagDetails(skill.title, AllIcons.Nodes.Plugin) {
+    override fun getTooltipText(): String = skill.description
 }
 
 data class GitCommitTagDetails(
