@@ -1,8 +1,10 @@
 package com.amrai.settings.prompts.form.details
 
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.event.DocumentEvent
 import com.intellij.openapi.editor.event.DocumentListener
+import com.intellij.openapi.util.Disposer
 import com.intellij.ui.CardLayoutPanel
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBTextField
@@ -19,7 +21,7 @@ import com.amrai.settings.prompts.PromptsSettings
 import javax.swing.JComponent
 import javax.swing.JPanel
 
-class ChatActionsDetailsPanel : PromptDetailsPanel {
+class ChatActionsDetailsPanel(private val parentDisposable: Disposable) : PromptDetailsPanel {
 
     private val cardLayoutPanel =
         object : CardLayoutPanel<ChatActionPromptDetails, ChatActionPromptDetails, JComponent>() {
@@ -35,15 +37,11 @@ class ChatActionsDetailsPanel : PromptDetailsPanel {
                     else -> null
                 }
 
-                return ChatActionEditorPanel(state, defaultInstructions).getPanel()
+                return ChatActionEditorPanel(state, defaultInstructions)
+                    .also { Disposer.register(parentDisposable, it) }
+                    .getPanel()
             }
         }
-
-    init {
-        service<PromptsSettings>().state.chatActions.prompts.forEach {
-            cardLayoutPanel.select(ChatActionPromptDetails(it), true)
-        }
-    }
 
     override fun getPanel() = cardLayoutPanel
 

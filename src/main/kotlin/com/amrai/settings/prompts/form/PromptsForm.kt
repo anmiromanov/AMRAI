@@ -1,12 +1,12 @@
 package com.amrai.settings.prompts.form
 
 import com.intellij.icons.AllIcons
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.ReadAction
-import com.intellij.openapi.application.runInEdt
 import com.intellij.openapi.components.service
 import com.intellij.openapi.fileChooser.FileChooser
 import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory
@@ -16,6 +16,7 @@ import com.intellij.openapi.ui.DialogWrapper.OK_EXIT_CODE
 import com.intellij.openapi.ui.MessageType
 import com.intellij.openapi.ui.TextBrowseFolderListener
 import com.intellij.openapi.ui.TextFieldWithBrowseButton
+import com.intellij.openapi.util.Disposer
 import com.intellij.ui.ToolbarDecorator
 import com.intellij.ui.components.JBTextField
 import com.intellij.ui.treeStructure.SimpleTree
@@ -37,6 +38,7 @@ import java.awt.BorderLayout
 import java.awt.CardLayout
 import java.awt.Dimension
 import java.awt.FlowLayout
+import java.awt.event.HierarchyEvent
 import javax.swing.JButton
 import javax.swing.JComponent
 import javax.swing.JPanel
@@ -61,15 +63,16 @@ class PromptDetailsTreeNode(
     }
 }
 
-class PromptsForm {
+class PromptsForm : Disposable {
     private val coroutineScope = CoroutineScope(SupervisorJob() + EdtDispatchers.Default)
+    private val panelsDisposable = Disposer.newDisposable("PromptsForm")
 
     private val cardLayout = CardLayout()
     private val promptDetailsContainer = JPanel(cardLayout)
     private val categoryPanels = mapOf(
-        PromptCategory.CORE_ACTIONS to CoreActionsDetailsPanel(),
-        PromptCategory.CHAT_ACTIONS to ChatActionsDetailsPanel(),
-        PromptCategory.PERSONAS to PersonasDetailsPanel { handleDefaultPersonaChanged(it) },
+        PromptCategory.CORE_ACTIONS to CoreActionsDetailsPanel(panelsDisposable),
+        PromptCategory.CHAT_ACTIONS to ChatActionsDetailsPanel(panelsDisposable),
+        PromptCategory.PERSONAS to PersonasDetailsPanel(panelsDisposable) { handleDefaultPersonaChanged(it) },
     ).onEach { (category, panel) ->
         promptDetailsContainer.add(panel.getPanel(), category.name)
     }
@@ -118,11 +121,6 @@ class PromptsForm {
                 importSettingsFromFile()
             }
         }
-
-        runInEdt {
-            expandAll()
-            selectFirstPersonaNode()
-        }
     }
 
     fun createPanel(): JComponent {
@@ -130,6 +128,20 @@ class PromptsForm {
             .addToTop(createImportExportPanel())
             .addToLeft(createToolbarDecorator().createPanel())
             .addToCenter(promptDetailsContainer)
+            .apply {
+                addHierarchyListener { event ->
+                    if ((event.changeFlags and HierarchyEvent.SHOWING_CHANGED.toLong()) != 0L && isShowing) {
+                        expandAll()
+                        selectFirstPersonaNode()
+                    }
+                }
+            }
+    }
+
+    override fun dispose() {
+        if (!Disposer.isDisposed(panelsDisposable)) {
+            Disposer.dispose(panelsDisposable)
+        }
     }
 
     private fun createImportExportPanel() = FormBuilder.createFormBuilder()

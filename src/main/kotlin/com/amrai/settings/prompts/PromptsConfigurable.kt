@@ -1,11 +1,12 @@
 package com.amrai.settings.prompts
 
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.options.Configurable
 import com.amrai.actions.editor.EditorActionsUtil
 import com.amrai.settings.prompts.form.PromptsForm
 import javax.swing.JComponent
 
-class PromptsConfigurable : Configurable {
+class PromptsConfigurable : Configurable, Disposable {
 
     private lateinit var component: PromptsForm
 
@@ -29,5 +30,15 @@ class PromptsConfigurable : Configurable {
 
     override fun reset() {
         component.resetChanges()
+    }
+
+    override fun disposeUIResources() {
+        dispose()
+    }
+
+    override fun dispose() {
+        if (::component.isInitialized) {
+            component.dispose()
+        }
     }
 }

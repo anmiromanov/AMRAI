@@ -1,8 +1,9 @@
 package com.amrai.settings.prompts.form.details
 
-import com.intellij.openapi.components.service
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.editor.event.DocumentEvent
 import com.intellij.openapi.editor.event.DocumentListener
+import com.intellij.openapi.util.Disposer
 import com.intellij.ui.CardLayoutPanel
 import com.intellij.ui.dsl.builder.Align
 import com.intellij.ui.dsl.builder.panel
@@ -15,11 +16,10 @@ import com.amrai.settings.prompts.CoreActionsState.Companion.DEFAULT_FIX_COMPILE
 import com.amrai.settings.prompts.CoreActionsState.Companion.DEFAULT_GENERATE_COMMIT_MESSAGE_PROMPT
 import com.amrai.settings.prompts.CoreActionsState.Companion.DEFAULT_GENERATE_NAME_LOOKUPS_PROMPT
 import com.amrai.settings.prompts.CoreActionsState.Companion.DEFAULT_REVIEW_CHANGES_PROMPT
-import com.amrai.settings.prompts.PromptsSettings
 import javax.swing.JComponent
 import javax.swing.JPanel
 
-class CoreActionsDetailsPanel : PromptDetailsPanel {
+class CoreActionsDetailsPanel(private val parentDisposable: Disposable) : PromptDetailsPanel {
 
     private val cardLayoutPanel =
         object : CardLayoutPanel<CoreActionPromptDetails, CoreActionPromptDetails, JComponent>() {
@@ -68,23 +68,12 @@ class CoreActionsDetailsPanel : PromptDetailsPanel {
                     else -> null
                 }
 
-                return editorPanel?.getPanel() ?: JPanel()
+                return editorPanel
+                    ?.also { Disposer.register(parentDisposable, it) }
+                    ?.getPanel()
+                    ?: JPanel()
             }
         }
-
-    init {
-        val settings = service<PromptsSettings>().state.coreActions
-        listOf(
-            settings.autoApply,
-            settings.inlineEdit,
-            settings.fixCompileErrors,
-            settings.generateCommitMessage,
-            settings.generateNameLookups,
-            settings.reviewChanges,
-        ).forEach {
-            cardLayoutPanel.select(CoreActionPromptDetails(it), true)
-        }
-    }
 
     override fun getPanel() = cardLayoutPanel
 

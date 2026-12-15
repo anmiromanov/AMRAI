@@ -1,9 +1,10 @@
 package com.amrai.settings.prompts.form.details
 
-import com.intellij.openapi.components.service
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.editor.event.DocumentEvent
 import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.observable.util.not
+import com.intellij.openapi.util.Disposer
 import com.intellij.ui.CardLayoutPanel
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBTextField
@@ -18,22 +19,21 @@ import com.amrai.settings.prompts.PromptsSettings
 import javax.swing.JComponent
 import javax.swing.JPanel
 
-class PersonasDetailsPanel(onSelected: (PersonaPromptDetails) -> Unit) : PromptDetailsPanel {
+class PersonasDetailsPanel(
+    private val parentDisposable: Disposable,
+    onSelected: (PersonaPromptDetails) -> Unit
+) : PromptDetailsPanel {
 
     private val cardLayoutPanel =
         object : CardLayoutPanel<PersonaPromptDetails, PersonaPromptDetails, JComponent>() {
             override fun prepare(key: PersonaPromptDetails): PersonaPromptDetails = key
 
             override fun create(state: PersonaPromptDetails): JComponent {
-                return PersonaEditorPanel(state, onSelected).getPanel()
+                return PersonaEditorPanel(state, onSelected)
+                    .also { Disposer.register(parentDisposable, it) }
+                    .getPanel()
             }
         }
-
-    init {
-        service<PromptsSettings>().state.personas.prompts.forEach {
-            cardLayoutPanel.select(PersonaPromptDetails(it), true)
-        }
-    }
 
     override fun getPanel() = cardLayoutPanel
 
